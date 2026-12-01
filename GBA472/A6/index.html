@@ -1245,55 +1245,6 @@ for name, f in models.items():
   </aside>
 </section>
 
-<section class="slide" id="cv-titanic" data-part="3 · The best prediction" data-title="Back to the Titanic" data-pause>
-  <div class="slide-card">
-    <h2>Back to the Titanic: which LPM predicts best?</h2>
-    <div class="cols c-60">
-      <div class="pycell" data-colab="cv-titanic"><textarea>
-import numpy as np
-import pandas as pd
-import statsmodels.formula.api as smf
-
-titanic = pd.read_csv("titanic2.csv")
-folds = np.array_split(np.random.default_rng(472).permutation(len(titanic)), 5)
-
-models = {"Fare": "Survived ~ Fare", "Male": "Survived ~ Male",
-          "4 X's": "Survived ~ Male + Class + Age + Fare",
-          "6 X's": "Survived ~ Male + Class + Age + Fare + SiblingsSpouses + ParentsorChildren",
-          "6 X's, by sex": "Survived ~ Male * (Class + Age + SiblingsSpouses + ParentsorChildren) + Fare"}
-for name, f in models.items():
-    mse, right = [], []
-    for k in folds:
-        test, train = titanic.iloc[k], titanic.drop(titanic.index[k])
-        p = smf.ols(f, data=train).fit().predict(test)     # predicted probabilities, left-out passengers
-        mse.append(((test.Survived - p)**2).mean())
-        right.append(((p > 0.5) == test.Survived).mean())  # predict "survived" when p > 0.5
-    print(f"{name:14s} CV mean squared error {np.mean(mse):.4f}   share predicted right {np.mean(right):.3f}")
-</textarea></div>
-      <div>
-        <table class="t small" id="tcv-table">
-          <thead><tr><th>Model</th><th class="num">CV MSE</th><th class="num">share right</th></tr></thead>
-          <tbody>
-            <tr><td><code>Fare</code> only</td><td class="num">0.2216</td><td class="num">0.658</td></tr>
-            <tr><td><code>Male</code> only</td><td class="num">0.1669</td><td class="num">0.787</td></tr>
-            <tr><td>4 X's</td><td class="num">0.1471</td><td class="num">0.788</td></tr>
-            <tr><td>6 X's</td><td class="num">0.1447</td><td class="num">0.798</td></tr>
-            <tr class="hi"><td>6 X's, by sex</td><td class="num">0.1403</td><td class="num">0.817</td></tr>
-          </tbody>
-        </table>
-        <ul class="small">
-          <li id="tcv-how">The same recipe works for a binary Y: the error is \(Y - \hat p\), and a prediction is "right" when it says survived (\(\hat p > 0.5\)) for a survivor.</li>
-          <li id="tcv-res">Letting the effects of class, age and family differ between men and women predicts best: 82% right on passengers the model never saw.</li>
-          <li id="tcv-n">With 884 passengers and at most 11 coefficients, in-sample and cross-validated errors are close: little room to overfit here.</li>
-        </ul>
-      </div>
-    </div>
-  </div>
-  <aside class="script">
-    <p>Cross-validation works the same way for the linear probability model. The prediction error is survived minus the predicted probability. We can also count how often the model is right if we predict survived whenever the probability is above one half.</p>
-    <p>Run the cell. Sex alone gets 79 percent of the left-out passengers right. Adding class, age, fare and family lowers the error. The best model lets those effects differ between men and women: 82 percent right, on passengers it never saw.</p>
-  </aside>
-</section>
 
 <section class="slide" id="cv-select" data-part="3 · The best prediction" data-title="Choosing among many X's">
   <div class="slide-card">

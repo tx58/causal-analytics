@@ -1,6 +1,5 @@
-// Transcripts of the voice-over: the recordings' own words (faster-whisper large-v3-turbo, word timestamps),
-// written by ../../code/make_audio.py; the slides without a recording are read by a text-to-speech voice
-// (../../code/make_tts.py) and carry their script, sentence by sentence. Times are seconds into each clip.
+// Transcripts of the voice-over, auto-generated from the recordings (faster-whisper large-v3-turbo).
+// Written by ../../insert_recordings.py. Times are seconds into each slide's clip.
 window.TRANSCRIPTS = {
 "title": [
 [
@@ -1167,367 +1166,301 @@ window.TRANSCRIPTS = {
 "cv-goal": [
 [
 0.0,
-"We can now include many X's, and allow quite complex shapes with powers, logs and interactions."
+"We can now include many X's in the regression, and we can also allow quite complex shapes with power terms, logs, and interactions."
 ],
 [
-6.6,
-"So which X's, and how much curvature, should go into a model?"
+11.0,
+"The question is, which X's and how much curvature should go into a model?"
 ],
 [
-11.3,
-"The answer depends on the goal."
+17.0,
+"The answer depends on the goal. If the goal is to get the causal effect, the focus is on the zero conditional mean assumption."
 ],
 [
-13.5,
-"If the goal is a causal effect, the focus is on the zero conditional mean assumption: avoid omitted variable bias."
+26.0,
+"We want to avoid omitted variable bias. That takes knowledge of the setting, the judgment, and also understanding the assignment policy."
 ],
 [
-22.2,
-"That takes knowledge of the setting and judgment, and you should not be overly focused on fit."
+39.5,
+"But if the goal is prediction, then our main focus is the fit, and that is what we care about."
 ],
 [
-28.1,
-"If the goal is prediction, fit is exactly what you care about."
-],
-[
-32.4,
-"But fit to which data?"
-],
-[
-33.9,
-"The data you have, or the new cases you want to predict?"
-],
-[
-37.6,
-"With many candidate variables, that question matters a lot."
+46.5,
+"But what is the fit? Fit to which data? Is it the data we have, or are the fit to the new cases that we want to predict?"
 ]
 ],
 "cv-r2": [
 [
 0.0,
-"Take the test scores and keep adding powers of income: a line, a quadratic, a cubic, all the way to a polynomial of degree ten."
-],
-[
-9.4,
-"Run the cell."
-],
-[
-10.4,
-"R squared goes up every time."
+"Take the test scores and let's try to keep adding powers of income, start from a line and then a quadratic and then a cubic all the way to a polynomial of degree 10."
 ],
 [
 13.0,
-"It must."
+"Now you can try to run the cell."
 ],
 [
-13.6,
-"Adding a term can only lower the sum of squared residuals, because OLS could always set the new coefficient to zero."
+15.0,
+"What you'll find is that the R-square or the in-sample fit of your model goes up every time you include an additional term."
 ],
 [
-22.7,
-"So in the data we already have, the most complicated model always looks best."
+25.0,
+"It must be so. Another term can only lower the sum of square residuals because OLS could always set the new coefficient to zero."
 ],
 [
-28.3,
-"The adjusted R squared rises at first, and then stops rising."
+36.0,
+"So in the data we already have, the most complicated model always going to look the best."
+],
+[
+43.0,
+"We know that adjusted R-square can rise first and then stop rising because we add a penalty term."
+],
+[
+51.0,
+"But is this the only rescue?"
 ]
 ],
 "cv-overfit": [
 [
 0.0,
-"This is overfitting."
+"The previous finding is called the overfitting issue."
 ],
 [
-1.3,
-"We choose the coefficients to fit the data we have, but our real goal is to predict data we have not seen yet."
+5.0,
+"We choose the coefficients to fit the data we have, but our real goal is not to fit the data"
 ],
 [
-9.1,
-"A flexible model that chases in-sample fit starts to fit the noise, the error term, as if it were signal."
+11.0,
+"we have, but to predict the data we haven't seen yet. The flexible model that chases in-sample fit"
 ],
 [
-16.1,
-"It memorizes the sample instead of learning the pattern."
+19.7,
+"may start to fit the noise or the error term and to pretend if the noise was the true signal."
 ],
 [
-20.3,
-"Look at the table."
+26.6,
+"In some sense, as you add more terms, the model started to memorize the data instead of learning"
 ],
 [
-21.8,
-"We estimate polynomials on 50 randomly drawn districts and predict the other 370."
+35.0,
+"the true pattern in the data. Now let's look at this table. We estimate polynomials on 50 random"
 ],
 [
-28.5,
-"In the 50, R squared rises with every degree."
+43.2,
+"drawn districts and predict the other 370. In the 50, the R-square seems to rise with each"
 ],
 [
-32.7,
-"On the new districts, the quadratic does best, and the higher degrees are a disaster."
+51.4,
+"additional degree of freedom, but on the new districts out of our estimation sample,"
 ],
 [
-38.2,
-"A negative R squared means the curve predicts worse than the plain average."
+57.7,
+"you see the quadratic does improve the fit, but the higher degrees are an entire disaster."
+],
+[
+65.2,
+"Sometimes you even get a negative R-square, which means the curve would predict even worse"
+],
+[
+72.4,
+"that's a plain, simple average."
 ]
 ],
 "cv-try1": [
 [
 0.0,
-"Try it yourself."
+"You can try it yourself. The dark dots are the districts the curve is estimated on, the light dots are the rest."
 ],
 [
-1.1,
-"The dark dots are the districts the curve is estimated on, the light dots the rest."
+8.0,
+"Now if you raise the degree of the polynomial with the slider."
 ],
 [
-6.6,
-"Raise the degree of the polynomial with the slider."
+12.0,
+"On the right, the blue line is R-squared in the sample. You can see it only goes up."
 ],
 [
-10.5,
-"On the right, the blue line is R squared in the sample: it only goes up."
+18.0,
+"The orange line is R-squared on the new districts. It rises a little and then falls off a cliff."
 ],
 [
-15.4,
-"The orange line is R squared on the new districts: it rises a little, then falls off a cliff."
-],
-[
-22.2,
+27.4,
 "The curve wiggles to catch a few dots and shoots off where there are no dots."
 ],
 [
-27.7,
-"Draw a new sample a few times, and try a sample of 25 or 100 districts."
+33.4,
+"You can draw a new sample a few times and try a sample of 25 or 100 districts."
 ],
 [
-33.2,
-"The smaller the sample, the sooner overfitting starts."
+39.4,
+"You can see the smaller the sample, the sooner the overfitting starts."
 ]
 ],
 "cv-penalty": [
 [
 0.0,
-"How do we guard against overfitting?"
+"How do we guard against overfitting? One way is to penalize complexity. We adjust the R-square, that's exactly that."
 ],
 [
-2.5,
-"One way is to penalize complexity."
+8.0,
+"There are two other better measures called AIC and BIC, which sometimes also called the information criteria, do the same, but they have better theoretical support."
 ],
 [
-4.9,
-"The adjusted R squared does that: it subtracts a penalty for every extra coefficient."
+20.0,
+"For both, the lower is going to be better, and BIC is going to penalize the extra coefficients even a bit more."
 ],
 [
-11.2,
-"Two other measures, AIC and BIC, the information criteria, do the same with better theoretical support."
+28.0,
+"Python is going to print them in every regression summary, so you can also take a look."
 ],
 [
-19.5,
-"For both, lower is better, and BIC penalizes extra coefficients more."
-],
-[
-25.5,
-"Python prints them in every regression summary."
-],
-[
-28.7,
-"For the test scores, all three pick the log model: it fits as well as the polynomials, with only two coefficients."
+34.0,
+"For the test scores, you can see all three will pick the log model as the best, because it fits as well as the polynomials, but it only has two coefficients."
 ]
 ],
 "cv-split": [
 [
 0.0,
-"A better approach is to measure out-of-sample performance directly."
+"A better approach is to measure so-called out-of-sample performance directly."
 ],
 [
-4.6,
-"We cannot see the future data, but we can imitate it: hold out a random part of our data and do not use it for estimation."
+5.1,
+"We cannot see the future data, but we can imitate it. We can hold out a random part of our existing data"
 ],
 [
-12.6,
-"The part used to estimate is the training sample."
+12.5,
+"and do not use it for estimation. The part used to estimate is called the training sample. The"
 ],
 [
-16.3,
-"The part held out is the test sample, or validation sample."
+19.0,
+"part had out is called the test sample or the validation sample. Estimate each model using"
 ],
 [
-20.6,
-"Estimate each model on the training sample, predict the test sample, and record the out-of-sample R squared or the mean squared error."
+25.6,
+"only the data in the training sample. We can then use our estimates to predict the test sample,"
 ],
 [
-29.2,
-"Run the cell."
+31.8,
+"and we can record the out-of-sample R squared or the mean squared error."
 ],
 [
-30.5,
-"On the 84 districts held out, the log model predicts best."
+36.6,
+"Now try to run the cell. With only 84 districts held out,"
+],
+[
+40.7,
+"you can clearly see the log model would predict the best."
 ]
 ],
 "cv-kfold": [
 [
 0.0,
-"A single split has two problems: it throws away part of the data for estimation, and the answer depends on which part you happened to hold out."
+"Now a single split would have two problems. It throws away part of the data for the estimation,"
 ],
 [
-9.2,
-"Cross-validation repeats the split."
+5.8,
+"and the answer depends on which part you happen to hold out."
 ],
 [
-11.9,
-"K-fold cross-validation has three steps."
+9.4,
+"Now cross-validation is a nice way and a smart way to repeat this split."
 ],
 [
-14.9,
-"First, split the data at random into K blocks, called folds, for example five."
+15.4,
+"The so-called k-fold cross-validation has three steps. First, split the data at random into k"
 ],
 [
-21.1,
-"Second, leave one fold out, estimate the model on the other four, predict the fold you left out, and record the mean squared error."
+22.0,
+"blocks, and let's call them folds. For example, we have five folds in this graph. Second, let's"
 ],
 [
-29.7,
-"Repeat this for every fold."
+28.8,
+"leave one fold out, estimate the model on the other four folds, predict the fold we left out,"
 ],
 [
-31.9,
-"Third, average the errors over the folds."
+34.0,
+"and record the mean squared error. Repeat this for every fold. Third, let's take the average across"
 ],
 [
-34.6,
-"Do this for every candidate model, and choose the one with the smallest average error."
+41.2,
+"the fold. Now you can do this for every candidate model and choose the one with the smallest average"
 ],
 [
-40.6,
-"The key idea: use all the data, but never the same data to estimate and to test a given model."
+47.8,
+"error. The key idea is simple. Use all the data, but never using the same data to both estimate"
+],
+[
+55.0,
+"and test it in the given model."
 ]
 ],
 "cv-python": [
 [
 0.0,
-"Here is five-fold cross-validation written out in Python."
+"Here is 5-fold cross-validation written out in Python. We shuffle 420 districts once and cut them into 5 folds."
 ],
 [
-4.5,
-"We shuffle the 420 districts once and cut them into five folds."
+8.7,
+"The function leaves out 1 fold at a time, estimate on the rest, and records the square prediction errors in the left-out fold."
 ],
 [
-9.9,
-"The function leaves out one fold at a time, estimates on the rest, and records the squared prediction errors in the left-out fold."
+15.9,
+"It returns square root of the average, the cross-validated RMSE."
 ],
 [
-18.4,
-"It returns the square root of the average, the cross-validated RMSE."
+21.6,
+"Try to run it. The line has the largest error of the reasonable models."
 ],
 [
-23.5,
-"Run it."
+26.3,
+"The quadratic is better, and the log and the degree 4 polynomial are best."
 ],
 [
-24.0,
-"The line has the largest error of the reasonable models."
+31.0,
+"Degree 8, with highest r-square of all, predicts terribly."
 ],
 [
-28.6,
-"The quadratic is better, and the log and the degree-four polynomial are best, tied."
+34.7,
+"In one fold, this curve shoots off for the richest districts."
 ],
 [
-34.3,
-"Degree eight, with the highest R squared of all, predicts terribly: in one fold its curve shoots off for the richest districts."
-],
-[
-42.5,
-"Between two models that predict equally well, take the simpler one: the log."
+38.5,
+"Between two models that predict equally well, we usually want to take the simpler one, which is the log model."
 ]
 ],
 "cv-try2": [
 [
 0.0,
-"Walk through the five folds yourself."
-],
-[
-2.4,
-"Pick a model, then press next fold."
-],
-[
-5.0,
-"The orange circles are the districts left out in this round, the blue dots the ones used to estimate the curve."
-],
-[
-12.2,
-"The table records the error in each fold, and the bars on the right compare the models."
-],
-[
-18.0,
-"Try the degree-eight polynomial, and watch the round where the richest districts are left out."
-]
-],
-"cv-titanic": [
-[
-0.0,
-"Cross-validation works the same way for the linear probability model."
-],
-[
-4.6,
-"The prediction error is survived minus the predicted probability."
-],
-[
-9.3,
-"We can also count how often the model is right if we predict survived whenever the probability is above one half."
-],
-[
-16.8,
-"Run the cell."
-],
-[
-18.1,
-"Sex alone gets 79 percent of the left-out passengers right."
-],
-[
-22.5,
-"Adding class, age, fare and family lowers the error."
-],
-[
-26.8,
-"The best model lets those effects differ between men and women: 82 percent right, on passengers it never saw."
+"Walk through the five folds yourself. Pick a model, then press next fold. The orange circles are the districts left out in this round. The blue dots are the ones used to estimate the curve. The table records the error in each fold, and the bars on the right compare the models. Try the degree 8 polynomial and watch the round where the richest districts are left out."
 ]
 ],
 "cv-select": [
 [
 0.0,
-"Finally, what if you have many candidate X's?"
+"Finally, what if you have many candidate X's? The recipe is always the same. Find a set of promising candidate models and pick the one with the best predictive performance using the adjusted R-squared AIC or BIC, or better, the error term on the held-out data."
 ],
 [
-3.3,
-"The recipe is always the same: find a set of promising candidate models, and pick the one with the best predictive performance, using the adjusted R squared, AIC or BIC, or better, the error on held-out data."
+18.3,
+"The best subset selection fits every possible combination of X, 2 to the power P models. With 20 X's, this is over a million regressions to run."
 ],
 [
-19.5,
-"Best subset selection fits every combination of the X's: two to the power p models."
+27.3,
+"So we have two simplification methods. The first is called forward stepwise selection, which would add X one at a time. Each time we only add the one that helps the most."
 ],
 [
-25.6,
-"With twenty X's, that is over a million regressions."
+38.3,
+"Then it can test far fewer models and it's usually come quite close to the best subset selection."
 ],
 [
-29.8,
-"Forward stepwise selection adds the X's one at a time, each time the one that helps most."
+47.3,
+"Now, newer statistic methods such as lasso or random forest would scale to very many Xs."
 ],
 [
-36.1,
-"It needs far fewer models, and usually comes close."
+55.3,
+"Now they are beyond the scope of this course, but they are built on the very ideas you already know now."
 ],
 [
-40.1,
-"Newer methods such as the lasso and random forests scale to very many X's."
-],
-[
-44.9,
-"They are beyond this course, but they are built on the ideas you now know."
-],
-[
-50.2,
-"And there is no single best model for every problem: cross-validation tells you which one works best for yours."
+61.3,
+"And there's no single best model for every problem. Cross validation would tell us which one works best for your particular problem."
 ]
 ],
 "check-3": [
