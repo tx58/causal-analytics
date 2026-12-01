@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Build a synthetic market T: choose the weights</title>
+<!--
+  In-class tool for the synthetic-control lecture (GBA436 L11; also GBA523 Lecture 6 and GBA472 L06).
+  Source: GBA436/01_Lectures/L11_synthetic_control/web/index.html (edit here, then publish with
+  01_Lectures/Async/publish_site.py --only tools/sc --push). Data: data/toy_markets.csv, written by
+  code/L11_examples.py (market T = 0.6 A + 0.4 B before the launch, +6.0 after). Self-contained: no libraries.
+-->
+<style>
+  :root {
+    --bg: #f4f5fa; --card: #fff; --ink: #1b2130; --muted: #5a6274; --line: #dde0ea; --soft: #eef0f6;
+    --brand: #3333b3; --T: #1f4e9c; --twin: #c0392b;
+    --A: #7d3c98; --B: #2e8b57; --C: #e67e22; --D: #7f7f7f;
+    --good: #2e8b57; --warn: #c27c0e; --bad: #c0392b;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 17px/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  main { max-width: 1320px; margin: 0 auto; padding: 16px 20px 14px; }
+  h1 { font-size: 25px; margin: 0 0 2px; letter-spacing: -0.01em; }
+  .lede { margin: 0 0 12px; color: var(--muted); max-width: 1040px; font-size: 16px; }
+  .lede b { color: var(--ink); }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 16px; align-items: start; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  svg { display: block; width: 100%; height: auto; font-family: inherit; }
+  .strip-head { font-size: 14px; color: var(--muted); margin: 6px 0 0 4px; }
+  h2 { font-size: 18px; margin: 0 0 2px; }
+  .hint { font-size: 14px; color: var(--muted); margin: 0 0 10px; }
+  .row { display: grid; grid-template-columns: 108px 1fr 56px; align-items: center; gap: 8px; margin: 6px 0; }
+  .row label { display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
+  .sw { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+  .row input[type=range] { width: 100%; height: 28px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
+  .row input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 4px;
+      background: linear-gradient(to right, var(--c) var(--p), #dde0ea var(--p)); }
+  .row input[type=range]::-moz-range-track { height: 8px; border-radius: 4px; background: #dde0ea; }
+  .row input[type=range]::-moz-range-progress { height: 8px; border-radius: 4px; background: var(--c); }
+  .row input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -7px;
+      border-radius: 50%; background: var(--c); border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25), 0 1px 3px rgba(0,0,0,.25); }
+  .row input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--c);
+      border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+  .row input[type=range]:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
+  .row input[type=range]:disabled { cursor: default; opacity: .8; }
+  .row output { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 19px; }
+  .recipe { margin: 10px 0 12px; padding: 8px 10px; background: var(--soft); border-radius: 8px;
+            font-size: 16px; min-height: 2.6em; }
+  .recipe .tag { color: var(--muted); font-size: 13px; display: block; }
+  .miss { border-top: 1px solid var(--line); padding-top: 10px; }
+  .miss-label { font-size: 15px; font-weight: 600; }
+  .miss-value { font-size: 48px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .miss-bar { height: 10px; background: var(--soft); border-radius: 5px; overflow: hidden; margin: 4px 0 4px; }
+  .miss-bar > div { height: 100%; width: 0; border-radius: 5px; transition: width .08s linear; }
+  .miss-sub, .best { font-size: 13.5px; color: var(--muted); }
+  .best b { color: var(--ink); }
+  .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 0; }
+  button { font: inherit; font-size: 15px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line);
+           background: #fff; color: var(--ink); cursor: pointer; }
+  button:hover { border-color: var(--brand); }
+  button.primary { grid-column: 1 / -1; background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
+  button.primary:hover { filter: brightness(1.1); }
+  button:disabled { opacity: .55; cursor: default; }
+  .after { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; margin-top: 8px; }
+  .toggle { display: flex; align-items: center; gap: 8px; font-size: 15.5px; font-weight: 600; cursor: pointer;
+            padding: 8px 12px; border: 1px dashed #b9bfd0; border-radius: 9px; white-space: nowrap; }
+  .toggle input { width: 18px; height: 18px; accent-color: var(--twin); }
+  .effect { padding: 7px 11px; border-radius: 9px; font-size: 15px; background: #fdf1ef; }
+  .effect.ok { background: #eef7f1; }
+  .effect b { font-size: 20px; }
+  footer { margin-top: 14px; font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Build a twin for market T</h1>
+  <p class="lede">A coffee chain launches a loyalty app in <b>market T</b> at the start of quarter 9; markets A&ndash;D never get it.
+    Mix A&ndash;D into a <b>synthetic T</b> that tracks T in quarters 1&ndash;8. Then look after the launch: the gap is the effect of the app.</p>
+
+  <div class="grid">
+    <section class="card" aria-label="Chart">
+      <svg id="chart" viewBox="0 0 800 372" role="img" aria-label="Sales of market T, its synthetic twin, and markets A to D by quarter"></svg>
+      <div class="strip-head">The miss, quarter by quarter: T minus synthetic T</div>
+      <svg id="gaps" viewBox="0 0 800 108" role="img" aria-label="Gap between T and synthetic T by quarter"></svg>
+      <div class="after">
+        <label class="toggle"><input type="checkbox" id="reveal"> Show quarters 9&ndash;12 (after the launch)</label>
+        <div class="effect" id="effect" hidden></div>
+      </div>
+    </section>
+
+    <aside class="card" aria-label="Controls">
+      <h2>Weights</h2>
+      <p class="hint">Each between 0% and 100%; together 100%. Moving one slider rescales the others.</p>
+      <div id="sliders"></div>
+      <div class="recipe" id="recipe"></div>
+
+      <div class="miss">
+        <div class="miss-label">Miss before the launch (quarters 1&ndash;8)</div>
+        <div class="miss-value" id="miss">&ndash;</div>
+        <div class="miss-bar"><div id="missfill"></div></div>
+        <div class="miss-sub">Typical gap between T and synthetic T in Q1&ndash;Q8 (root mean squared), $ thousands</div>
+        <div class="best" id="best"></div>
+      </div>
+
+      <div class="buttons">
+        <button type="button" id="equal">Equal weights<br><small>(the plain average)</small></button>
+        <button type="button" id="allD">All on D<br><small>(closest in level)</small></button>
+        <button type="button" id="search" class="primary">Let the computer search</button>
+      </div>
+    </aside>
+  </div>
+
+  <footer>
+    <span>Made-up numbers. Only quarters 1&ndash;8 enter the miss: the weights are chosen without looking at the period after the launch.</span>
+    <span>Simon Business School, University of Rochester &middot; Prof. Tianli Xia</span>
+  </footer>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  // ---- data (data/toy_markets.csv) ---------------------------------------------------
+  const Q = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  const PRE = 8;                                   // quarters 1-8 are before the launch
+  const T = [41.6, 43.6, 44.7, 53.8, 46.1, 48.5, 49.9, 59.8, 59.4, 60.2, 61.5, 70.7];
+  const M = {
+    A: [52.0, 54.7, 56.5, 69.3, 58.9, 61.7, 63.9, 77.0, 68.3, 70.1, 71.3, 83.5],
+    B: [25.9, 26.9, 27.0, 30.6, 27.0, 28.7, 28.8, 33.9, 31.0, 30.3, 31.8, 36.6],
+    C: [71.9, 80.5, 83.9, 89.4, 95.3, 106.2, 108.0, 114.7, 120.0, 127.1, 132.2, 137.4],
+    D: [44.4, 50.8, 45.6, 45.1, 45.5, 50.5, 46.6, 44.7, 45.3, 50.3, 45.0, 45.2],
+  };
+  const K = ["A", "B", "C", "D"];
+  const css = getComputedStyle(document.documentElement);
+  const COL = Object.fromEntries(["T", "twin", "A", "B", "C", "D", "good", "warn", "bad"].map((k) => [k, css.getPropertyValue("--" + k).trim()]));
+
+  // ---- state: integer percentages that always add up to 100 ----------------------------
+  let w = [25, 25, 25, 25];
+  let base = null;            // weights when a drag started (the others keep their proportions)
+  let reveal = false, busy = false, fromSearch = false;
+  let best = { miss: Infinity, w: null };
+
+  const twin = (wt) => Q.map((_, i) => K.reduce((s, k, j) => s + (wt[j] / 100) * M[k][i], 0));
+  const missOf = (wt) => { const s = twin(wt); let m = 0; for (let i = 0; i < PRE; i++) m += (T[i] - s[i]) ** 2; return Math.sqrt(m / PRE); };
+  const fmt = (x, d = 1) => (Math.abs(x) < 0.05 && d === 1 ? 0 : x).toFixed(d).replace("-", "−");
+  const sgn = (x) => (x >= 0.05 ? "+" : "") + fmt(x);
+
+  // round non-negative numbers to integers with a given total (largest remainder)
+  function roundTo(xs, total) {
+    const s = xs.reduce((a, b) => a + b, 0);
+    const y = s > 0 ? xs.map((v) => (v * total) / s) : xs.map(() => total / xs.length);
+    const f = y.map(Math.floor);
+    let r = total - f.reduce((a, b) => a + b, 0);
+    y.map((v, i) => [v - f[i], i]).sort((a, b) => b[0] - a[0]).slice(0, r).forEach(([, i]) => f[i]++);
+    return f;
+  }
+
+  function setOne(j, v) {
+    const b = base || w;
+    v = Math.max(0, Math.min(100, Math.round(v)));
+    const others = K.map((_, i) => i).filter((i) => i !== j);
+    const rest = roundTo(others.map((i) => b[i]), 100 - v);
+    const nw = w.slice();
+    nw[j] = v;
+    others.forEach((i, t) => (nw[i] = rest[t]));
+    w = nw;
+    fromSearch = false;
+    update();
+  }
+
+  // ---- sliders ---------------------------------------------------------------------------
+  const box = document.getElementById("sliders");
+  const inputs = K.map((k, j) => {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML = `<label for="w${k}"><span class="sw" style="background:${COL[k]}"></span>Market ${k}</label>` +
+      `<input type="range" id="w${k}" min="0" max="100" step="1" style="--c:${COL[k]}">` +
+      `<output for="w${k}" id="o${k}"></output>`;
+    box.append(row);
+    const inp = row.querySelector("input");
+    const start = () => { base = w.slice(); };
+    inp.addEventListener("pointerdown", start);
+    inp.addEventListener("keydown", start);
+    inp.addEventListener("input", () => setOne(j, +inp.value));
+    inp.addEventListener("change", () => { base = null; });
+    return inp;
+  });
+
+  // ---- chart -----------------------------------------------------------------------------
+  const W = 800, H = 372, L = 60, R = 96, TOP = 20, BOT = 34;
+  const YMIN = 20, YMAX = 145;
+  const x = (q) => L + ((q - 0.5) / 12) * (W - L - R);
+  const y = (v) => TOP + ((YMAX - v) / (YMAX - YMIN)) * (H - TOP - BOT);
+  const path = (vals, qs) => qs.map((q, t) => `${t ? "L" : "M"}${x(q).toFixed(1)},${y(vals[q - 1]).toFixed(1)}`).join("");
+
+  function drawChart(s) {
+    const g = [];
+    // after-the-launch region and the launch line
+    g.push(`<rect x="${x(8.5)}" y="${TOP}" width="${x(12.5) - x(8.5)}" height="${H - TOP - BOT}" fill="#eef0f6"/>`);
+    for (let v = 20; v <= 140; v += 20) {
+      g.push(`<line x1="${L}" x2="${x(12.5)}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e6ef"/>`,
+        `<text x="${L - 8}" y="${y(v) + 5}" text-anchor="end" font-size="13" fill="#5a6274">${v}</text>`);
+    }
+    Q.forEach((q) => g.push(`<text x="${x(q)}" y="${H - BOT + 22}" text-anchor="middle" font-size="13" fill="#5a6274">Q${q}</text>`));
+    g.push(`<text transform="translate(16,${(TOP + H - BOT) / 2}) rotate(-90)" text-anchor="middle" font-size="13" fill="#5a6274">Sales ($ thousands per store-week)</text>`);
+    g.push(`<line x1="${x(8.5)}" x2="${x(8.5)}" y1="${TOP}" y2="${H - BOT}" stroke="#1b2130" stroke-dasharray="2 4" stroke-width="1.5"/>`,
+      `<text x="${x(8.5) + 6}" y="${TOP + 15}" font-size="13" fill="#1b2130">app launch</text>`);
+    if (!reveal) {
+      g.push(`<text x="${(x(8.5) + x(12.5)) / 2}" y="${y(103)}" text-anchor="middle" font-size="13.5" fill="#5a6274">T is hidden here:</text>`,
+        `<text x="${(x(8.5) + x(12.5)) / 2}" y="${y(103) + 17}" text-anchor="middle" font-size="13.5" fill="#5a6274">choose with Q1&#8211;Q8 only</text>`);
+    }
+    // markets A-D: line weight and opacity follow their weight in the mix
+    K.forEach((k, j) => {
+      const f = w[j] / 100;
+      g.push(`<path d="${path(M[k], Q)}" fill="none" stroke="${COL[k]}" stroke-width="${(1.2 + 2.6 * f).toFixed(2)}" stroke-opacity="${(0.28 + 0.72 * f).toFixed(2)}"/>`);
+      g.push(`<text x="${x(12) + 10}" y="${y(M[k][11]) + 5}" font-size="13.5" font-weight="${f > 0 ? 700 : 400}" fill="${COL[k]}" fill-opacity="${(0.45 + 0.55 * f).toFixed(2)}">${k} &#183; ${w[j]}%</text>`);
+    });
+    // market T and its twin
+    const qT = reveal ? Q : Q.slice(0, PRE);
+    g.push(`<path d="${path(s, Q.slice(0, PRE))}" fill="none" stroke="${COL.twin}" stroke-width="2.8" stroke-dasharray="7 5"/>`,
+      `<path d="${path(s, Q.slice(PRE - 1))}" fill="none" stroke="${COL.twin}" stroke-width="2.8" stroke-dasharray="7 5" stroke-opacity="${reveal ? 1 : 0.45}"/>`);
+    g.push(`<path d="${path(T, qT)}" fill="none" stroke="${COL.T}" stroke-width="3.2"/>`);
+    qT.forEach((q) => g.push(`<circle cx="${x(q)}" cy="${y(T[q - 1])}" r="4.2" fill="${COL.T}"/>`));
+    Q.forEach((q) => g.push(`<circle cx="${x(q)}" cy="${y(s[q - 1])}" r="3" fill="#fff" stroke="${COL.twin}" stroke-width="1.8" ${!reveal && q > PRE ? 'stroke-opacity="0.45"' : ""}/>`));
+    if (reveal) {
+      for (let q = PRE + 1; q <= 12; q++) {
+        const a = y(s[q - 1]), b = y(T[q - 1]);
+        if (Math.abs(a - b) > 6) g.push(`<line x1="${x(q)}" x2="${x(q)}" y1="${a}" y2="${b}" stroke="${COL.twin}" stroke-width="1.6" marker-end="url(#ah)" marker-start="url(#ah)"/>`);
+      }
+    }
+    g.push(`<text x="${x(12) + 10}" y="${y(T[reveal ? 11 : 7]) + (reveal ? -10 : 5)}" font-size="13.5" font-weight="700" fill="${COL.T}">${reveal ? "T" : ""}</text>`);
+    // legend
+    g.push(`<g transform="translate(${L + 12},${TOP + 10})"><rect width="232" height="50" rx="6" fill="#fff" fill-opacity="0.9"/>` +
+      `<line x1="10" x2="40" y1="16" y2="16" stroke="${COL.T}" stroke-width="3.2"/><text x="48" y="21" font-size="14">Market T</text>` +
+      `<line x1="10" x2="40" y1="37" y2="37" stroke="${COL.twin}" stroke-width="2.8" stroke-dasharray="7 5"/><text x="48" y="42" font-size="14">Synthetic T (the mix)</text></g>`);
+    const defs = `<defs><marker id="ah" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="${COL.twin}"/></marker></defs>`;
+    document.getElementById("chart").innerHTML = defs + g.join("");
+  }
+
+  // ---- the gap strip ------------------------------------------------------------------------
+  function drawGaps(s) {
+    const GW = 800, GH = 108, top = 8, bot = 8, LIM = 20;
+    const mid = (top + GH - bot) / 2, half = (GH - top - bot) / 2;
+    const g = [`<rect x="${x(8.5)}" y="0" width="${x(12.5) - x(8.5)}" height="${GH}" fill="#eef0f6"/>`,
+      `<line x1="${L}" x2="${x(12.5)}" y1="${mid}" y2="${mid}" stroke="#9aa1b3"/>`,
+      `<text x="${L - 8}" y="${mid + 5}" text-anchor="end" font-size="12" fill="#5a6274">0</text>`,
+      `<text x="${L - 8}" y="${top + 10}" text-anchor="end" font-size="12" fill="#5a6274">+${LIM}</text>`,
+      `<text x="${L - 8}" y="${GH - bot}" text-anchor="end" font-size="12" fill="#5a6274">&#8722;${LIM}</text>`,
+      `<line x1="${x(8.5)}" x2="${x(8.5)}" y1="0" y2="${GH}" stroke="#1b2130" stroke-dasharray="2 4" stroke-width="1.5"/>`];
+    const bw = ((W - L - R) / 12) * 0.5;
+    Q.forEach((q) => {
+      if (q > PRE && !reveal) return;
+      const d = T[q - 1] - s[q - 1];
+      const c = Math.max(-LIM, Math.min(LIM, d));
+      const h = (Math.abs(c) / LIM) * half;
+      const y0 = c >= 0 ? mid - h : mid;
+      const col = q > PRE ? COL.twin : COL.T;
+      g.push(`<rect x="${x(q) - bw / 2}" y="${y0}" width="${bw}" height="${Math.max(h, 0.8)}" fill="${col}" fill-opacity="${q > PRE ? 0.85 : 0.7}" rx="2"/>`);
+      const ty = c >= 0 ? Math.max(y0 - 4, top + 10) : Math.min(mid + h + 13, GH - 2);
+      const clipped = Math.abs(d) > LIM;
+      g.push(`<text x="${x(q)}" y="${ty}" text-anchor="middle" font-size="12" font-weight="${clipped ? 700 : 400}" fill="#1b2130">${fmt(d)}</text>`);
+    });
+    document.getElementById("gaps").innerHTML = g.join("");
+  }
+
+  // ---- text panels ---------------------------------------------------------------------------
+  const recipeText = (wt) => wt.map((v, j) => (v > 0 ? `${v}% ${K[j]}` : null)).filter(Boolean).join(" + ");
+
+  function update() {
+    const s = twin(w);
+    const m = missOf(w);
+    K.forEach((k, j) => { inputs[j].value = w[j]; inputs[j].style.setProperty("--p", w[j] + "%"); document.getElementById("o" + k).textContent = w[j] + "%"; });
+    document.getElementById("recipe").innerHTML =
+      `<span class="tag">${busy ? "The computer is searching&hellip;" : fromSearch ? "The computer's answer" : "Your recipe"}</span>Synthetic T = ${recipeText(w)}`;
+    const col = m < 1 ? COL.good : m < 5 ? COL.warn : COL.bad;
+    const mv = document.getElementById("miss");
+    mv.textContent = fmt(m);
+    mv.style.color = col;
+    const fill = document.getElementById("missfill");
+    fill.style.width = Math.min(100, (m / 15) * 100) + "%";
+    fill.style.background = col;
+    if (m < best.miss - 1e-9) best = { miss: m, w: w.slice() };
+    document.getElementById("best").innerHTML = `Lowest so far: <b>${fmt(best.miss)}</b> (${recipeText(best.w)})`;
+    const eff = document.getElementById("effect");
+    eff.hidden = !reveal;
+    if (reveal) {
+      let g = 0;
+      for (let i = PRE; i < 12; i++) g += T[i] - s[i];
+      g /= 12 - PRE;
+      const ok = m < 1;
+      eff.className = "effect" + (ok ? " ok" : "");
+      eff.innerHTML = `Average gap in quarters 9&ndash;12: <b>${sgn(g)}</b><br>` + (ok
+        ? "The twin tracked T before the launch: a credible estimate of the app's effect."
+        : `But the twin missed T by ${fmt(m)} before the launch: don't trust this gap.`);
+    }
+    drawChart(s);
+    drawGaps(s);
+  }
+
+  // ---- buttons -------------------------------------------------------------------------------
+  const lock = (on) => { busy = on; inputs.forEach((i) => (i.disabled = on)); document.querySelectorAll("button").forEach((b) => (b.disabled = on)); };
+  document.getElementById("equal").onclick = () => { w = [25, 25, 25, 25]; fromSearch = false; update(); };
+  document.getElementById("allD").onclick = () => { w = [0, 0, 0, 100]; fromSearch = false; update(); };
+  document.getElementById("reveal").onchange = (e) => { reveal = e.target.checked; update(); };
+
+  // "Let the computer search": projected gradient descent on the weights (non-negative, adding
+  // up to one), minimizing the squared miss in quarters 1-8; the search path is animated
+  function projectSimplex(v) {
+    const u = v.slice().sort((a, b) => b - a);
+    let css = 0, th = 0;
+    for (let i = 0; i < u.length; i++) { css += u[i]; const t = (css - 1) / (i + 1); if (u[i] - t > 0) th = t; }
+    return v.map((a) => Math.max(a - th, 0));
+  }
+  function searchPath(start) {
+    const X = Q.slice(0, PRE).map((_, i) => K.map((k) => M[k][i]));
+    let Lip = 0;                                 // step size from the largest eigenvalue of X'X (power iteration)
+    let v = [1, 1, 1, 1];
+    for (let it = 0; it < 200; it++) {
+      const xv = X.map((r) => r.reduce((s, a, j) => s + a * v[j], 0));
+      const nv = K.map((_, j) => X.reduce((s, r, i) => s + r[j] * xv[i], 0));
+      const nrm = Math.hypot(...nv); Lip = nrm / Math.hypot(...v); v = nv.map((a) => a / nrm);
+    }
+    const step = PRE / (2 * Lip);
+    let ww = projectSimplex(start.map((a) => a / 100));
+    const keep = new Set([0]);
+    for (let t = 1; t <= 15000; t = Math.ceil(t * 1.22)) keep.add(t);
+    const frames = [];
+    for (let t = 0; t <= 15000; t++) {
+      if (keep.has(t)) frames.push(ww.slice());
+      const r = X.map((row, i) => T[i] - row.reduce((s, a, j) => s + a * ww[j], 0));
+      const grad = K.map((_, j) => (-2 / PRE) * X.reduce((s, row, i) => s + row[j] * r[i], 0));
+      ww = projectSimplex(ww.map((a, j) => a - step * grad[j]));
+    }
+    frames.push(ww);
+    // whole percentages; drop frames that repeat the one before (the search has settled)
+    return frames.map((f) => roundTo(f.map((a) => Math.max(a, 0)), 100))
+      .filter((f, i, all) => i === 0 || f.join() !== all[i - 1].join());
+  }
+  document.getElementById("search").onclick = () => {
+    if (busy) return;
+    lock(true);
+    const frames = searchPath(w);
+    let k = 0, last = 0;
+    const tick = (now) => {
+      if (now - last >= 60) { w = frames[k]; fromSearch = true; update(); k++; last = now; }
+      if (k < frames.length) requestAnimationFrame(tick); else { lock(false); update(); }
+    };
+    requestAnimationFrame(tick);
+  };
+
+  update();
+})();
+</script>
+</body>
+</html>
