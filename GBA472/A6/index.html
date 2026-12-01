@@ -1,0 +1,1386 @@
+<!doctype html>
+<!--
+  Asynchronous module 6 for GBA 472 (Fall B 2026; written so it can be reused in other years), the last one:
+  a binary Y (the linear probability model), nonlinear regression in Python (dummies, interactions, quadratics, logs,
+  elasticities), and choosing the model that predicts best (overfitting, a test sample, k-fold cross-validation).
+  Built 2026-11-30 (Tianli, in Chinese: make the last asynchronous module, week 6, from the videos "12 Linear
+  Probability Model" and "13 Nonlinearity in OLS using Python", as an interactive page with timed cues, and add
+  handout 7's part on overfitting and cross-validation to make the best prediction; host it on the website).
+  Sources: Tianli's September 2024 videos 12_LPM.mp4 and 13_Nonlinearity in OLS.mp4 (GBA462Tianli/Asynchronous),
+  cut slide by slide by code/make_audio.py; the handout "Binary Dependent Variables" (GBA462Tianli/Handouts/
+  handout11b.tex) and GBA462's Notebooks 5 and 5b, which the videos show; for Part 3 the commented-out frames at
+  the end of handout7x.tex (Overleaf "GBA 472": variable selection, overfitting, information criteria, sample
+  splitting, k-fold cross-validation) and the cross-validation frames of handout8x.tex. Part 3 has no recording:
+  a text-to-speech voice reads its scripts. Every number is re-estimated in code/A6_examples.py.
+
+  How this page works (details in ../README.md):
+  - every <section class="slide"> is one slide; its <aside class="script"> is a concise narration script: the
+    recording prompter shows it (open the page with ?record at the end of the address), and a neutral US male
+    text-to-speech voice (code/make_tts.py: Kokoro-82M, am_michael) reads it on the slides without a recording;
+  - audio/<slide id>.m4a is the voice-over for that slide, assets/transcripts.js what is said in it;
+  - assets/cues.js (written by code/make_cues.py from code/cues.txt) says what to highlight on the slide, or what
+    to mark as "click here", while the voice-over plays; the player applies the classes cue-hl and cue-click;
+  - .widget[data-widget] blocks are pictures and simulations from assets/widgets.js (data in assets/a6data.js);
+    .pycell blocks run Python in the browser (pandas and statsmodels; the data files are fetched from data/).
+  Rule for student-facing text here (slides AND scripts): no course numbers, terms, or lecture numbers.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A binary Y, nonlinear regressions, and the best prediction</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="Self-paced module: the linear probability model, nonlinear regression in Python, overfitting and cross-validation.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="assets/player.css">
+<style>
+  /* page-specific */
+  .parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 12px; }
+  .parts button { text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 10px 12px; cursor: pointer; font-size: 15px; line-height: 1.35; }
+  .parts button:hover { border-color: var(--brand); }
+  .parts button b { display: block; color: var(--brand); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; }
+  .feature { display: grid; grid-template-columns: 36px 1fr; gap: 6px 10px; align-items: start; margin: 8px 0; }
+  .feature .ic { width: 32px; height: 32px; border-radius: 8px; background: var(--brand-soft); color: var(--brand); display: flex; align-items: center; justify-content: center; font-weight: 700; }
+  table.t td.num, table.t th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  table.t tr.hi td { font-weight: 650; background: var(--brand-soft); }
+  table.t td.bad { color: var(--c-est); }
+  table.t code { font-size: 13px; }
+  pre.codeview { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; font-size: 14px; overflow-x: auto; font-family: var(--mono); line-height: 1.45; }
+  pre.codeview.out { font-size: 12.5px; line-height: 1.35; }
+  pre.codeview mark { background: var(--brand-soft); color: inherit; border-radius: 3px; padding: 0 2px; outline: 1px solid var(--brand); }
+  .vs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .vs .box { margin: 0; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .grid3 .box { margin: 0; }
+  .grid3 .box .label b, .vs .box .label b { color: var(--brand); }
+  .data-list li { margin: 3px 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .chips span { border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 14.5px; background: var(--card); }
+  /* the k-fold diagram */
+  .folds { display: grid; grid-template-columns: 90px repeat(5, 1fr) 120px; gap: 4px; align-items: center; font-size: 14px; margin: 8px 0 4px; }
+  .folds .cell { height: 26px; border-radius: 5px; background: var(--c-sample); opacity: .55; }
+  .folds .cell.test { background: var(--c-est); opacity: 1; }
+  .folds .rlab { color: var(--muted); }
+  .folds .res { font-variant-numeric: tabular-nums; text-align: right; }
+  .folds .head { text-align: center; color: var(--muted); font-size: 13px; }
+  .legend-row { display: flex; gap: 16px; font-size: 13.5px; color: var(--muted); align-items: center; flex-wrap: wrap; }
+  .legend-row i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 5px; }
+  /* charts */
+  .widget .charts.three { grid-template-columns: repeat(3, 1fr); }
+  .widget .controls label.chk { gap: 5px; }
+  .widget.static .controls, .widget.static .readout:empty { display: none; }
+  svg.plot .dot-surv { fill: var(--c-sample); opacity: .35; }
+  svg.plot .dot-train { fill: var(--c-sample); opacity: .85; }
+  svg.plot .dot-new { fill: var(--c-pop); opacity: .30; }
+  svg.plot .dot-test { fill: none; stroke: var(--c-est); stroke-width: 1.4; }
+  svg.plot .dot-bin { fill: var(--c-true); stroke: var(--card); stroke-width: 1.5; }
+  svg.plot .lpm { stroke: var(--c-est); stroke-width: 2.6; fill: none; }
+  svg.plot .logit { stroke: var(--brand); stroke-width: 2.6; fill: none; }
+  svg.plot .probit { stroke: var(--c-true); stroke-width: 2; fill: none; stroke-dasharray: 6 4; }
+  svg.plot .fitc { stroke: var(--c-est); stroke-width: 2.6; fill: none; }
+  svg.plot .fitc2 { stroke: var(--brand); stroke-width: 2.2; fill: none; stroke-dasharray: 7 4; }
+  svg.plot .zone { fill: var(--c-est); opacity: .10; }
+  svg.plot .beyond { fill: var(--c-pop); opacity: .12; }
+  svg.plot .ref { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; }
+  svg.plot .pick { stroke: var(--c-true); stroke-width: 1.2; stroke-dasharray: 3 3; }
+  svg.plot .r2-train { stroke: var(--c-sample); stroke-width: 2.4; fill: none; }
+  svg.plot .r2-new { stroke: var(--c-est); stroke-width: 2.4; fill: none; }
+  svg.plot .pt-train { fill: var(--c-sample); }
+  svg.plot .pt-new { fill: var(--c-est); }
+  svg.plot .dot-truth { fill: var(--c-true); stroke: var(--card); stroke-width: 1.5; }
+  svg.plot .dot-est { fill: var(--c-est); stroke: var(--card); stroke-width: 1.5; }
+  svg.plot .bar-cv { fill: var(--c-sample); opacity: .75; }
+  svg.plot .bar-cv.on { fill: var(--c-est); opacity: 1; }
+  /* timed cues on the parts of a chart (the player adds cue-hl; outlines do not work on SVG shapes) */
+  svg.plot .cue-hl { outline: none; }
+  svg.plot path.cue-hl, svg.plot line.cue-hl { stroke: var(--accent) !important; stroke-width: 5; opacity: 1; }
+  svg.plot circle.cue-hl { fill: var(--accent); stroke: var(--accent); opacity: .85; }
+  svg.plot rect.gapzone { fill: var(--accent); opacity: 0; }
+  svg.plot rect.cue-hl { fill: var(--accent); opacity: .28; }
+  svg.plot rect.bar-cv.cue-hl { opacity: 1; }
+  @media (max-width: 760px) { .vs, .grid3, .widget .charts.three { grid-template-columns: minmax(0, 1fr); } .folds { grid-template-columns: 60px repeat(5, 1fr) 70px; } }
+</style>
+<script>
+  window.MODULE_CONFIG = {
+    moduleId: "GBA472-A6-lpm-nonlinear-cv",
+    title: "A binary Y, nonlinear regressions, and the best prediction",
+    subtitle: "Causal and Predictive Analytics · Asynchronous module",
+    // Colab buttons: publish_site.py writes the GitHub location into the published copy.
+    colabUrl: "",
+    github: "tx58/causal-analytics/GBA472/A6",
+    notebook: "A6_notebook.ipynb",
+    pyPackages: ["numpy", "matplotlib", "pandas", "statsmodels"],
+    pySetup: async (py) => {
+      py.runPython("import warnings\nwarnings.filterwarnings('ignore')");   // pandas' pyarrow notice etc.
+      for (const f of ["titanic2.csv", "earnings.csv", "caschool.csv", "salesadvert.csv", "rfj_small.csv"]) {
+        const r = await fetch("data/" + f);
+        py.FS.writeFile(f, await r.text());
+      }
+    },
+  };
+</script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
+<script defer src="assets/a6data.js"></script>
+<script defer src="assets/transcripts.js"></script>
+<script defer src="assets/cues.js"></script>
+<script defer src="assets/widgets.js"></script>
+<script defer src="assets/player.js"></script>
+</head>
+<body>
+<div id="deck">
+
+<!-- ======================================================================= START -->
+<section class="slide title-slide" id="title" data-part="Start" data-title="Welcome">
+  <div class="slide-card">
+    <div class="eyebrow">Causal and Predictive Analytics · Asynchronous module</div>
+    <h1>A binary Y, nonlinear regressions, and the best prediction</h1>
+    <div class="who">Tianli Xia · Simon Business School, University of Rochester</div>
+    <div class="start-row">
+      <button class="btn primary" data-action="play-all">▶ Watch from the start (auto-advance)</button>
+      <button class="btn" data-action="next">Go at my own pace →</button>
+    </div>
+  </div>
+  <aside class="script">
+    <p>Hello, and welcome to the last module. We look at a regression whose Y is zero or one, we run the nonlinear regressions in Python, and we ask how to choose the model that predicts best.</p>
+  </aside>
+</section>
+
+<section class="slide" id="how-to" data-part="Start">
+  <div class="slide-card">
+    <h2>How to use this page</h2>
+    <div class="cols">
+      <div>
+        <div class="feature"><span class="ic">▶</span><div><b>Listen.</b> Each slide has its own short voice-over. Press <kbd>Space</kbd> or the play button. Change the speed at the bottom right.</div></div>
+        <div class="feature"><span class="ic">⇄</span><div><b>Your pace.</b> Use <kbd>←</kbd> <kbd>→</kbd> or the contents on the left. Turn on <i>Auto-advance</i> to watch it like a video.</div></div>
+        <div class="feature"><span class="ic">≡</span><div><b>Read.</b> The transcript sits under each slide (<kbd>T</kbd> hides it). Click a sentence to jump there.</div></div>
+      </div>
+      <div>
+        <div class="feature"><span class="ic">✦</span><div><b>Try it.</b> Slides marked <i>try it</i> have simulations. Change the settings and see what happens.</div></div>
+        <div class="feature"><span class="ic">{ }</span><div><b>Code.</b> Python cells run right in the page. Edit them and press <i>Run</i>. The same code is in a Colab notebook.</div></div>
+        <div class="feature"><span class="ic">✓</span><div><b>Check.</b> Short self-checks end each part. They are not graded.</div></div>
+      </div>
+    </div>
+    <div class="box key">
+      <div class="label">What you need for the exam</div>
+      <p>Read a linear probability model: a coefficient is a change in the probability that Y = 1. Know why it needs robust standard errors and why it can predict below 0 or above 1. Run dummies, interactions, quadratics and logs in Python, read them, and compute an elasticity. Explain overfitting, and how a test sample or cross-validation picks the model that predicts best.</p>
+    </div>
+  </div>
+  <aside class="script">
+    <p>A quick tour of the page. Every slide has its own short voice-over. Press the space bar or the play button to hear it, and change the speed at the bottom right.</p>
+    <p>You decide the pace. Use the arrow keys or the list of slides on the left. If you prefer to sit back, turn on auto-advance and the page plays like a video. It stops on the slides where you have something to do.</p>
+    <p>The transcript is under each slide, so you can read instead of listening.</p>
+    <p>Slides marked try it have small simulations. The code cells run Python inside the page, so you do not need to install anything. The same code is in a Colab notebook if you want to keep it.</p>
+    <p>For the exam, focus on the ideas and on using the formulas. The derivations are there so you can see where the results come from. You will not have to reproduce them.</p>
+  </aside>
+</section>
+
+<section class="slide" id="roadmap" data-part="Start">
+  <div class="slide-card">
+    <h2>Three parts</h2>
+    <p class="lead">You can run and read a regression with several X's. This module adds a new kind of Y, the curved shapes in Python, and a way to choose between models.</p>
+    <div class="parts">
+      <button data-goto="lpm-intro"><b>Part 1</b>A binary Y: survived or not, bought or not. The linear probability model, and its limits.</button>
+      <button data-goto="nl-intro"><b>Part 2</b>Nonlinear regression in Python: dummies, interactions, quadratics, logs, and a demand elasticity.</button>
+      <button data-goto="cv-goal"><b>Part 3</b>The best prediction: overfitting, a test sample, and k-fold cross-validation.</button>
+    </div>
+    <div class="box">
+      <div class="label">The data (the Python cells on the page load them for you)</div>
+      <ul class="data-list small">
+        <li><a href="data/titanic2.csv" download>titanic2.csv</a>: 884 Titanic passengers (no crew): <code>Survived</code> (0/1), <code>Male</code>, <code>Class</code> (1 to 3), <code>Age</code>, <code>SiblingsSpouses</code>, <code>ParentsorChildren</code>, <code>Fare</code></li>
+        <li><a href="data/earnings.csv" download>earnings.csv</a>: 37,810 workers: hourly <code>WAGE</code>, <code>FEMALE</code> (0/1), years of education <code>YRSEDUC</code></li>
+        <li><a href="data/caschool.csv" download>caschool.csv</a>: 420 California school districts: average test score <code>testscr</code>, <code>income</code> per person ($1,000s)</li>
+        <li><a href="data/salesadvert.csv" download>salesadvert.csv</a>: 149 months of one firm: <code>advert</code> and <code>sales</code> ($1,000s)</li>
+        <li><a href="data/rfj_small.csv" download>rfj_small.csv</a>: orange juice, 218 store-weeks: Tropicana's quantity <code>q1</code> and price <code>p1</code></li>
+      </ul>
+    </div>
+  </div>
+  <aside class="script">
+    <p>The module has three parts. Part one is about a Y that takes only two values, like survived or not. We will use the linear probability model.</p>
+    <p>Part two runs the nonlinear regressions in Python: dummies and interactions, quadratics, and logs.</p>
+    <p>Part three asks which model predicts best, and why the R squared of the data you have is the wrong guide.</p>
+    <p>The Python cells on the page load the five data files for you.</p>
+  </aside>
+</section>
+
+<!-- ======================================================================= PART 1 -->
+<section class="slide" id="lpm-intro" data-part="1 · A binary Y" data-title="When Y is 0 or 1">
+  <div class="slide-card">
+    <h2>When Y is 0 or 1</h2>
+    <p class="lead">So far, a dummy could be an X. Now the <b>dependent variable</b> is a dummy: \(Y_i = 1\) or \(Y_i = 0\).</p>
+    <div class="grid3">
+      <div class="box"><div class="label"><b>1.</b> The model</div><p>OLS with a 0/1 Y has a name: the <b>linear probability model</b> (LPM). We will see why.</p></div>
+      <div class="box"><div class="label"><b>2.</b> An example</div><p>Who survived the Titanic? Fare, sex, class and age of 884 passengers.</p></div>
+      <div class="box"><div class="label"><b>3.</b> Its limits</div><p>Predicted probabilities can fall below 0 or rise above 1. Logit and probit fix that.</p></div>
+    </div>
+    <div class="box key"><div class="label">The short version</div><p>Computationally, the LPM <b>is</b> OLS. Only the interpretation changes: the line now predicts a <b>probability</b>.</p></div>
+  </div>
+  <aside class="script">
+    <p>So far we have used binary variables only on the right-hand side, as X's. Sometimes the dependent variable itself is binary: Y is either one or zero.</p>
+    <p>OLS with such a Y has a special name, the linear probability model. We will see why it has that name, use the Titanic data again, and see that computationally it is exactly OLS. Then we look at its limits, and at two models that address them.</p>
+  </aside>
+</section>
+
+<section class="slide" id="lpm-examples" data-part="1 · A binary Y" data-title="Binary outcomes are everywhere">
+  <div class="slide-card">
+    <h2>Binary outcomes are everywhere</h2>
+    <div class="cols c-60">
+      <div>
+        <p>Many business questions have a yes-or-no answer:</p>
+        <div class="chips" id="chips-yes-no">
+          <span>buy the new watch, or not</span><span>go public (IPO)</span><span>go bankrupt</span><span>put a product on sale</span>
+          <span>recover from an illness</span><span>default on a loan</span><span>spam, or not</span>
+        </div>
+        <p>Fitting a line to a Y that takes only two values is a new challenge: what does a line through two rows of dots mean?</p>
+      </div>
+      <div>
+        <div class="box"><div class="label">Two names for the same problem</div>
+          <ul class="small">
+            <li>Statistics: a <b>qualitative</b>, discrete or limited dependent variable.</li>
+            <li>Machine learning: a <b>classification</b> problem. Is this picture a bird, yes or no? A plane has a similar shape, but no feathers, no eyes.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>Up to now, our Y's took many values, so we treated them as continuous. What if the variable we want to explain is binary? It is not clear what it means to fit a line through data with only two values.</p>
+    <p>And there are many such questions: whether a consumer buys a new watch, whether a company goes public or goes bankrupt, whether a product goes on sale, whether a patient recovers, whether a loan defaults, whether an email is spam.</p>
+    <p>In statistics these are called qualitative or discrete dependent variables. In machine learning they are classification problems: is this picture a bird, yes or no?</p>
+  </aside>
+</section>
+
+<section class="slide" id="lpm-data" data-part="1 · A binary Y" data-title="The Titanic, again" data-pause>
+  <div class="slide-card">
+    <h2>The Titanic, again: now with fares and family</h2>
+    <div class="pycell" data-colab="lpm-data"><textarea>
+import pandas as pd
+import numpy as np
+import statsmodels.formula.api as smf
+
+titanic = pd.read_csv("titanic2.csv")      # 884 passengers, no crew
+print(titanic.head())
+print(titanic.describe().round(2))
+</textarea></div>
+    <ul class="small">
+      <li><code>Survived</code> is the 0/1 outcome: 38% of these passengers survived.</li>
+      <li>New compared with the crosstabs: the <code>Fare</code> paid, <code>Age</code>, and family on board (<code>SiblingsSpouses</code>, <code>ParentsorChildren</code>).</li>
+    </ul>
+  </div>
+  <aside class="script">
+    <p>Let's use an extended version of the Titanic data. Besides whether the passenger survived, which is binary, we have sex, class and age, whether the passenger traveled with siblings or a spouse, with parents or children, and the fare the passenger paid.</p>
+  </aside>
+</section>
+
+<section class="slide" id="lpm-line" data-part="1 · A binary Y" data-title="A line through 0's and 1's">
+  <div class="slide-card">
+    <h2>A line through 0's and 1's</h2>
+    <div class="cols c-60">
+      <div class="widget static" data-widget="lpm" data-mode="line"></div>
+      <div>
+        <ul class="small">
+          <li>Every passenger sits at 1 (survived) or 0 (did not). The dots are spread up and down a little so you can see them.</li>
+          <li>OLS still works: it minimizes the sum of squared residuals, as always.</li>
+          <li id="lpm-eq">\(\widehat{\text{Survived}} = 0.289 + 0.0031\times\text{Fare}\)</li>
+          <li>Passengers with more expensive tickets were more likely to survive.</li>
+          <li>The line hits almost none of the dots. <b>How should we read it?</b></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>We might expect passengers with more expensive tickets to be more likely to survive. So plot the fare on the X axis and survival on the Y axis. X is continuous, but Y takes only two values, so every dot sits at one or at zero.</p>
+    <p>We can still fit a regression line by minimizing the sum of squared residuals, and there seems to be a positive relationship. But the line hits almost no data points. So how should we interpret it?</p>
+  </aside>
+</section>
+
+<section class="slide" id="lpm-prob" data-part="1 · A binary Y" data-title="Read the line as a probability">
+  <div class="slide-card">
+    <h2>Read the line as a probability</h2>
+    <div class="mathblock">\[ \widehat{\text{Survived}} = 0.2892 + 0.0031\times 50 = 0.44 \]</div>
+    <div class="vs">
+      <div class="box"><div class="label">Not this</div><p>"The predicted survival of a passenger who paid $50 is 0.44." Survival is 0 or 1. It is never 0.44.</p></div>
+      <div class="box key"><div class="label">But this</div><p>"A passenger who paid $50 survived with a probability of about <b>44%</b>."</p></div>
+    </div>
+    <p class="small">Instead of predicting the outcome, we predict the <b>probability</b> of the outcome. The next slide shows why that is legitimate.</p>
+  </div>
+  <aside class="script">
+    <p>Take a fare of fifty dollars. The predicted value is 0.44. But survival is either one or zero, so what does 0.44 mean?</p>
+    <p>The natural reading: the probability of having survived is about 44 percent. Instead of predicting the outcome itself, we read the prediction as a probability.</p>
+  </aside>
+</section>
+
+<section class="slide" id="lpm-why" data-part="1 · A binary Y" data-title="Why that is legitimate">
+  <div class="slide-card">
+    <h2>Why the prediction is a probability</h2>
+    <div class="vs">
+      <div class="box"><div class="label"><b>1.</b> What OLS models</div>
+        <p>The conditional mean of Y, as a linear function of the X's:</p>
+        <div class="mathblock">\[ E(Y\mid X_1,\dots,X_p)=\beta_0+\beta_1X_1+\dots+\beta_pX_p \]</div>
+      </div>
+      <div class="box"><div class="label"><b>2.</b> The mean of a 0/1 variable</div>
+        <p>If \(Y=1\) with probability \(p\) and \(Y=0\) otherwise (a Bernoulli variable):</p>
+        <div class="mathblock">\[ E(Y)=p\cdot 1+(1-p)\cdot 0=p \]</div>
+      </div>
+    </div>
+    <div class="box key"><div class="label">Together</div>
+      <div class="mathblock">\[ E(Y\mid X_1,\dots,X_p)=P(Y=1\mid X_1,\dots,X_p) \]</div>
+      <p>For a binary Y, the population regression line <b>is</b> the probability that \(Y = 1\), given the X's. So one way to model a binary Y is to run OLS and remember that the conditional mean is now a conditional probability.</p>
+    </div>
+  </div>
+  <aside class="script">
+    <p>Is this interpretation legitimate? It is. First, recall what OLS assumes: the conditional expectation of Y given the X's is a linear function of the X's.</p>
+    <p>Second, if Y is binary, its expected value is the probability that Y equals one. That is the Bernoulli distribution: the probability of one, times one, plus the probability of zero, times zero, which is just p.</p>
+    <p>Put together: for a binary Y, the predicted value from the population regression is the probability that Y equals one, given the X's. So we can just use OLS, and remember that the conditional mean is now a conditional probability.</p>
+  </aside>
+</section>
+
+<section class="slide" id="lpm-def" data-part="1 · A binary Y" data-title="The linear probability model">
+  <div class="slide-card">
+    <h2>The linear probability model (LPM)</h2>
+    <div class="mathblock">\[ P(Y=1\mid X_1,\dots,X_p)=\beta_0+\beta_1X_1+\dots+\beta_pX_p \]</div>
+    <ul>
+      <li id="lpm-name">It models a <b>probability</b> with a <b>linear</b> regression: hence the name. Computationally it is <b>just OLS</b>: the formulas do not care whether Y is continuous or 0/1.</li>
+      <li id="lpm-slope">\(\beta_j\) is the expected change in the probability that \(Y = 1\) when \(X_j\) rises by one unit, the other X's held fixed.</li>
+      <li id="lpm-dummy">If \(X_j\) is a dummy \(D\), \(\beta_j\) is the change in that probability when \(D\) goes from 0 to 1.</li>
+    </ul>
+    <div class="box"><div class="label">Example</div><p>A slope of 0.0031 on <code>Fare</code>: each extra dollar of fare goes with a 0.31 <b>percentage point</b> higher chance of survival.</p></div>
+  </div>
+  <aside class="script">
+    <p>OLS applied to a binary Y is called the linear probability model, because it models the probability that Y equals one with a linear regression. But computationally it is exactly OLS: you just plug X and Y into the same formulas.</p>
+    <p>The coefficient on an X measures the expected change in the probability that Y equals one when X rises by one unit. If X is a dummy, the coefficient is the change in that probability when the dummy switches from zero to one.</p>
+  </aside>
+</section>
+
+<section class="slide" id="lpm-tools" data-part="1 · A binary Y" data-title="What carries over, what changes">
+  <div class="slide-card">
+    <h2>What carries over, and what changes</h2>
+    <div class="vs">
+      <div class="box"><div class="label">Carries over</div>
+        <ul class="small">
+          <li>Standard errors, confidence intervals, t-tests and F-tests</li>
+          <li>Dummies, interactions, nonlinear terms in the X's</li>
+          <li>Predictions</li>
+        </ul>
+      </div>
+      <div class="box key"><div class="label">Changes</div>
+        <ul class="small">
+          <li id="tools-robust"><b>Always use robust standard errors</b> (<code>cov_type="HC1"</code>). With a 0/1 Y, the errors are heteroskedastic by construction: the variance of Y given X is \(p(1-p)\), and \(p\) changes with X.</li>
+          <li id="tools-r2">Expect a <b>low \(R^2\)</b>. A line cannot hit dots that sit only at 0 and 1.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>Most tools of OLS carry over to the LPM: standard errors, confidence intervals, hypothesis tests, interactions, nonlinear terms.</p>
+    <p>One thing changes: you should always use heteroskedasticity-robust standard errors. In a linear probability model the errors are heteroskedastic by construction. They cannot be homoskedastic.</p>
+    <p>Also, expect a small R squared. A single line cannot hit all the dots.</p>
+  </aside>
+</section>
+
+<section class="slide" id="lpm-reg" data-part="1 · A binary Y" data-title="The LPM in Python" data-pause>
+  <div class="slide-card">
+    <h2>The LPM in Python: who survived?</h2>
+    <div class="mathblock">\[ \text{Survived}_i=\beta_0+\beta_1\text{Male}_i+\beta_2\text{Class}_i+\beta_3\text{Age}_i+\beta_4\text{Fare}_i+u_i \]</div>
+    <div class="pycell" data-colab="lpm-reg"><textarea>
+import pandas as pd
+import statsmodels.formula.api as smf
+
+titanic = pd.read_csv("titanic2.csv")
+
+# a linear probability model is OLS with a 0/1 Y: always with robust standard errors
+est = smf.ols("Survived ~ Male + Class + Age + Fare", data=titanic).fit(cov_type="HC1")
+print(est.summary())
+</textarea></div>
+    <p class="small">The only new thing in the code is that there is nothing new: <code>smf.ols</code>, with <code>cov_type="HC1"</code>.</p>
+  </div>
+  <aside class="script">
+    <p>Let's see how a person's characteristics relate to whether they survived. On the left-hand side, the binary outcome survived. On the right-hand side, sex, class, age and the fare.</p>
+    <p>In Python this is the usual OLS, with cov type equal to HC1 for robust standard errors. Run the cell. The R squared is 0.384: not bad, but you should not expect a high R squared in an LPM.</p>
+  </aside>
+</section>
+
+<section class="slide" id="lpm-read" data-part="1 · A binary Y" data-title="Reading the output">
+  <div class="slide-card">
+    <h2>Reading the output</h2>
+<pre class="codeview out" id="lpm-table">==============================================================================
+                 coef    std err          z      P>|z|      [0.025      0.975]
+------------------------------------------------------------------------------
+Intercept      1.3494      0.072     18.668      0.000       1.208       1.491
+<mark id="row-male">Male          -0.5031      0.030    -16.810      0.000      -0.562      -0.444</mark>
+Class         -0.2054      0.022     -9.292      0.000      -0.249      -0.162
+Age           -0.0051      0.001     -4.881      0.000      -0.007      -0.003
+<mark id="row-fare">Fare          -0.0005      0.000     -1.485      0.138      -0.001       0.000</mark>
+==============================================================================
+Notes: <mark id="row-hc1">[1] Standard Errors are heteroscedasticity robust (HC1)</mark>     R-squared: 0.384</pre>
+    <ul class="small">
+      <li id="read-male">Men were <b>50.3 percentage points</b> less likely to survive than women, holding class, age and fare fixed.</li>
+      <li id="read-t">\(t = (-0.503-0)/0.030 = -16.8\): the p-value is essentially 0. 95% CI: \(-0.503 \pm 1.96\times 0.030 = (-0.562,\,-0.444)\).</li>
+      <li id="read-fare">A higher fare now goes with a slightly <i>lower</i> chance, and not significantly. Fare and class move together (correlation −0.60), so the data can hardly separate the two.</li>
+    </ul>
+  </div>
+  <aside class="script">
+    <p>The coefficient on male is minus 0.503. Male passengers were about 50 percentage points less likely to survive than female passengers, holding the other variables fixed.</p>
+    <p>The t statistic is minus 0.503 divided by its standard error, 0.030: minus 16.8. The p-value is essentially zero. The 95 percent confidence interval is the estimate plus or minus 1.96 standard errors. And note the line at the bottom: these are robust standard errors, HC1.</p>
+    <p>One surprise: the fare now has a small negative coefficient, and it is not significant. Fare is strongly correlated with class, so it is hard to separate the two.</p>
+  </aside>
+</section>
+
+<section class="slide" id="lpm-pred" data-part="1 · A binary Y" data-title="Predicted probabilities" data-pause>
+  <div class="slide-card">
+    <h2>Predicted probabilities</h2>
+    <div class="cols">
+      <div>
+        <p class="small">A 30-year-old <b>man</b> in third class who paid $30, by hand with the rounded coefficients:</p>
+        <div class="mathblock" id="pred-man">\[ 1.35-0.503\cdot 1-0.205\cdot 3-0.005\cdot 30-0.0005\cdot 30=0.067 \]</div>
+        <p class="small">The same passenger as a <b>woman</b> (Male = 0):</p>
+        <div class="mathblock" id="pred-woman">\[ 1.35-0.503\cdot 0-0.205\cdot 3-0.005\cdot 30-0.0005\cdot 30=0.570 \]</div>
+        <div class="box key" id="pred-diff"><div class="label">The difference</div><p>\(0.570-0.067=0.503\): the coefficient on <code>Male</code>, for any class, age and fare. In a linear model, a dummy shifts the probability by the same amount everywhere.</p></div>
+      </div>
+      <div class="pycell" data-colab="lpm-pred"><textarea>
+import pandas as pd
+import statsmodels.formula.api as smf
+
+titanic = pd.read_csv("titanic2.csv")
+est = smf.ols("Survived ~ Male + Class + Age + Fare", data=titanic).fit(cov_type="HC1")
+
+# the man and the woman: third class, 30 years old, a $30 ticket
+d = {"Male": [1, 0], "Class": [3, 3], "Age": [30, 30], "Fare": [30, 30]}
+print(est.predict(pd.DataFrame(d)).round(3))
+</textarea></div>
+    </div>
+    <p class="small">Python uses the unrounded coefficients: 0.061 and 0.564. The difference is again 0.503.</p>
+  </div>
+  <aside class="script">
+    <p>Predictions work as usual. Take a 30-year-old man in third class who paid thirty dollars. Plug in male equals one, class three, age thirty, fare thirty: the predicted probability of survival is about 0.07. A third-class man was very unlikely to survive.</p>
+    <p>If the same passenger had been a woman, set male to zero: the prediction is 0.57, a decent chance. The difference between the two is exactly 0.503, the coefficient on male. In the linear probability model, switching from male to female raises the predicted probability by the same 50 points, whatever the other variables are.</p>
+  </aside>
+</section>
+
+<section class="slide" id="lpm-flaw" data-part="1 · A binary Y" data-title="The flaw: below 0, above 1" data-pause>
+  <div class="slide-card">
+    <h2>The flaw: probabilities below 0 or above 1</h2>
+    <div class="cols c-60">
+      <div class="widget static" data-widget="lpm" data-mode="flaw"></div>
+      <div>
+        <ul class="small">
+          <li id="flaw-line">A straight line with a positive slope eventually rises above 1. With fare alone, that happens above $231, and 8 passengers paid more.</li>
+          <li id="flaw-girl">With four X's, a 2-year-old girl in first class with a $200 ticket gets \(\widehat{\text{Survived}} = 1.03\). A probability above 100%?</li>
+          <li id="flaw-count">It is not only about unusual passengers: 12 of the 884 get a prediction above 1, and 23 get one below 0.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="pycell" data-colab="lpm-flaw"><textarea>
+import pandas as pd
+import matplotlib.pyplot as plt
+import statsmodels.formula.api as smf
+
+titanic = pd.read_csv("titanic2.csv")
+est = smf.ols("Survived ~ Male + Class + Age + Fare", data=titanic).fit(cov_type="HC1")
+
+p = est.predict(titanic)                          # a predicted probability for every passenger
+print("below 0:", (p < 0).sum(), "   above 1:", (p > 1).sum())
+p.hist(bins=30)
+plt.xlabel("predicted probability of survival"); plt.ylabel("passengers")
+plt.show()
+</textarea></div>
+  </div>
+  <aside class="script">
+    <p>The LPM has one notable flaw: a predicted probability can be greater than one or less than zero. A straight line that slopes upward eventually rises above one.</p>
+    <p>For example, a two-year-old girl in first class with a two hundred dollar ticket gets a predicted survival of 1.03. A probability above one is hard to interpret. Run the cell: a few dozen passengers in the data get predictions below zero or above one.</p>
+    <p>There are methods that fix this. They are mostly beyond the scope of this course, because they are not linear models. But here is a brief sketch of the idea.</p>
+  </aside>
+</section>
+
+<section class="slide" id="lpm-logit" data-part="1 · A binary Y" data-title="Logit and probit: an S-curve">
+  <div class="slide-card">
+    <h2>Logit and probit: an S-shaped curve instead of a line</h2>
+    <div class="cols c-60">
+      <div class="widget static" data-widget="lpm" data-mode="logit"></div>
+      <div>
+        <ul class="small">
+          <li id="logit-cdf">Use the shape of a <b>CDF</b>, which lies between 0 and 1 by definition.</li>
+          <li id="logit-two"><b>Logit</b>: the logistic CDF. <b>Probit</b>: the standard normal CDF. Both fit an S-shaped curve with a floor at 0 and a ceiling at 1.</li>
+        </ul>
+        <div class="mathblock small" id="logit-formulas">\[
+          \begin{aligned}
+          \text{Probit: } & P(Y=1\mid X)=\Phi(\beta_0+\beta_1X)\\
+          \text{Logit: } & P(Y=1\mid X)=\frac{1}{1+e^{-(\beta_0+\beta_1X)}}\\
+          \text{LPM: } & P(Y=1\mid X)=\beta_0+\beta_1X
+          \end{aligned}\]</div>
+      </div>
+    </div>
+    <p class="small">\(\beta_0+\beta_1X\) can be any number from \(-\infty\) to \(+\infty\); the CDF squeezes it between 0 and 1.</p>
+  </div>
+  <aside class="script">
+    <p>The classic solution is to use the shape of a cumulative distribution function. A CDF lies between zero and one by its definition.</p>
+    <p>The logit model uses the logistic CDF, and the probit model the standard normal CDF. Instead of a straight line, both fit an S-shaped curve, with a floor at zero and a ceiling at one. So the predicted probability always stays between zero and one.</p>
+    <p>In formulas: the probit puts beta zero plus beta one X inside the normal CDF. The logit is one over one plus e to the minus beta zero plus beta one X. Whatever value the inside takes, from minus infinity to plus infinity, the result is between zero and one.</p>
+  </aside>
+</section>
+
+<section class="slide" id="lpm-logit2" data-part="1 · A binary Y" data-title="Why we stay with the LPM" data-pause>
+  <div class="slide-card">
+    <h2>Why we stay with the LPM here</h2>
+    <div class="cols">
+      <div>
+        <ul class="small">
+          <li id="l2-ols">Logit and probit are nonlinear in the \(\beta\)'s, so they <b>cannot be estimated by OLS</b> (they use maximum likelihood).</li>
+          <li id="l2-interp">The nonlinear shape makes them harder to interpret and explain than the LPM.</li>
+          <li id="l2-mfx">Python reports <b>marginal effects</b> (the derivative, as with the quadratic) instead of raw coefficients. They are often close to the LPM's coefficients.</li>
+          <li id="l2-later">They are easy to run in Python, not in Excel. The cell is here for reference: useful for a later course.</li>
+        </ul>
+        <table class="t small" id="mfx-table">
+          <thead><tr><th></th><th class="num">LPM coefficient</th><th class="num">logit marginal effect</th></tr></thead>
+          <tbody>
+            <tr><td><code>Male</code></td><td class="num">−0.503</td><td class="num">−0.569</td></tr>
+            <tr><td><code>Class</code></td><td class="num">−0.205</td><td class="num">−0.295</td></tr>
+            <tr><td><code>Age</code></td><td class="num">−0.005</td><td class="num">−0.008</td></tr>
+            <tr><td><code>Fare</code></td><td class="num">−0.0005</td><td class="num">−0.001</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pycell" data-colab="lpm-logit2"><textarea>
+import pandas as pd
+import statsmodels.formula.api as smf
+
+titanic = pd.read_csv("titanic2.csv")
+
+# for reference only: a logit model, and its marginal effects at the means of the X's
+lg = smf.logit("Survived ~ Male + Class + Age + Fare", data=titanic).fit(cov_type="HC1")
+print(lg.get_margeff(at="mean", dummy=True).summary())
+
+# its predicted probabilities all lie between 0 and 1
+p = lg.predict(titanic)
+print("smallest:", round(p.min(), 3), "  largest:", round(p.max(), 3))
+</textarea></div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>Unlike the nonlinear models of the next part, which are nonlinear in the X's, logit and probit are nonlinear in the coefficients. They cannot be estimated by OLS; they use maximum likelihood.</p>
+    <p>Their nonlinear structure also makes them harder to interpret. Python helps by reporting marginal effects, the derivatives, instead of the coefficients, the same idea as with the quadratic model. The marginal effects are often close to the coefficients of the LPM.</p>
+    <p>We will not go further here. The code is in this cell if you want to try it, and it may be useful in a later course.</p>
+  </aside>
+</section>
+
+<section class="slide" id="lpm-try" data-part="1 · A binary Y" data-title="Try it: line or S-curve" data-pause>
+  <div class="slide-card">
+    <h2>Try it: the line and the S-curve</h2>
+    <div class="widget" data-widget="lpm" data-mode="try"></div>
+    <p class="small">The large dots are the share of passengers who survived in each fare group: the conditional probability the line and the curve are trying to follow.</p>
+  </div>
+  <aside class="script">
+    <p>Here are the Titanic passengers again, with survival against the fare. The large dots show the share who survived in each fare group. That is the conditional probability both models try to follow.</p>
+    <p>Move the slider to pick a fare, and read the predicted probability from the linear probability model and from the logit. For most fares the two are close. Now move to the expensive tickets. The line crosses one at about 230 dollars. The S-curve bends and stays below one.</p>
+    <p>The shaded area on the right is beyond the highest fare in the data. Both models are extrapolating there.</p>
+  </aside>
+</section>
+
+<section class="slide" id="check-1" data-part="1 · A binary Y" data-pause>
+  <div class="slide-card">
+    <h2>Self-check</h2>
+    <div class="quiz" data-answer="b">
+      <div class="q">1. An LPM of loan default (1 = default) on income (in $1,000s) has a slope of −0.004. Which reading is right?</div>
+      <button class="opt" data-k="a">Each $1,000 of income lowers default by 0.004 loans</button><button class="opt" data-k="b">$1,000 more income goes with a 0.4 percentage point lower probability of default</button><button class="opt" data-k="c">Income lowers default by 0.4%</button>
+      <div class="explain">In an LPM the coefficient is the change in the probability that Y = 1 per unit of X: −0.004 is −0.4 percentage points per $1,000.</div>
+    </div>
+    <div class="quiz" data-answer="c">
+      <div class="q">2. Why should an LPM always use robust (HC1) standard errors?</div>
+      <button class="opt" data-k="a">Because the coefficients are biased otherwise</button><button class="opt" data-k="b">Because the R² is low</button><button class="opt" data-k="c">Because the variance of a 0/1 Y, p(1 − p), changes with the X's: the errors are heteroskedastic</button>
+      <div class="explain">The coefficients are the same either way. Only the standard errors change, and with a binary Y the errors are heteroskedastic by construction.</div>
+    </div>
+    <div class="quiz" data-answer="a">
+      <div class="q">3. An LPM predicts 1.12 for one customer. What does that tell you?</div>
+      <button class="opt" data-k="a">The linear model went past the ceiling of 1; logit or probit would stay below 1</button><button class="opt" data-k="b">The customer will buy 1.12 units</button><button class="opt" data-k="c">The regression has a coding error</button>
+      <div class="explain">A straight line has no floor and no ceiling. Predictions outside 0 and 1 are the known flaw of the LPM; S-shaped models avoid it.</div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>Before moving on, three quick questions to check your understanding. Click an answer to see whether you got it and why. Nothing here is graded.</p>
+  </aside>
+</section>
+
+<!-- ======================================================================= PART 2 -->
+<section class="slide" id="nl-intro" data-part="2 · Nonlinear regression" data-title="Nonlinear regression in Python">
+  <div class="slide-card">
+    <h2>Nonlinear regression in Python</h2>
+    <p class="lead">The shapes from the live session, now in code. Four topics:</p>
+    <div class="parts" id="nl-topics">
+      <button data-goto="nl-dummy"><b>1</b>Dummies and interactions: wages, gender and education</button>
+      <button data-goto="nl-quad"><b>2</b>A quadratic: test scores and district income</button>
+      <button data-goto="nl-logs"><b>3</b>Logs: sales and advertising, four ways</button>
+      <button data-goto="nl-oj"><b>4</b>Demand: a linear demand curve vs. a constant elasticity</button>
+    </div>
+<pre class="codeview" id="nl-imports">import pandas as pd
+import numpy as np
+import statsmodels.formula.api as smf
+import matplotlib.pyplot as plt          # new: to see what a curve does to the fit</pre>
+  </div>
+  <aside class="script">
+    <p>In this part we handle nonlinearity in a regression, in Python. Dummies and interactions, the quadratic regression, working with logs, and finally a linear demand model versus a constant elasticity demand model.</p>
+    <p>As usual we load the packages. Besides the three we always use, we load a plotting package, to see how the nonlinear terms help the fit.</p>
+  </aside>
+</section>
+
+<section class="slide" id="nl-dummy" data-part="2 · Nonlinear regression" data-title="A dummy is just another X" data-pause>
+  <div class="slide-card">
+    <h2>A dummy is just another X</h2>
+    <div class="cols c-60">
+      <div class="pycell" data-colab="nl-dummy"><textarea>
+import pandas as pd
+import statsmodels.formula.api as smf
+
+earnings = pd.read_csv("earnings.csv")   # hourly WAGE, FEMALE (0/1), YRSEDUC
+print(earnings.head(3))
+
+est = smf.ols("WAGE ~ FEMALE", data=earnings).fit()
+print(est.params.round(3))
+est = smf.ols("WAGE ~ YRSEDUC", data=earnings).fit()
+print(est.params.round(3))
+est = smf.ols("WAGE ~ FEMALE + YRSEDUC", data=earnings).fit()
+print(est.params.round(3))
+</textarea></div>
+      <div>
+        <table class="t small" id="dummy-table">
+          <thead><tr><th>Model</th><th class="num"><code>FEMALE</code></th><th class="num"><code>YRSEDUC</code></th></tr></thead>
+          <tbody>
+            <tr><td><code>WAGE ~ FEMALE</code></td><td class="num">−3.449</td><td class="num"></td></tr>
+            <tr><td><code>WAGE ~ YRSEDUC</code></td><td class="num"></td><td class="num">1.334</td></tr>
+            <tr><td><code>WAGE ~ FEMALE + YRSEDUC</code></td><td class="num">−3.641</td><td class="num">1.354</td></tr>
+          </tbody>
+        </table>
+        <ul class="small">
+          <li id="dummy-f">Women earn $3.45 an hour less than men on average.</li>
+          <li id="dummy-e">One more year of education goes with $1.33 more an hour.</li>
+          <li id="dummy-both">Both together: a multiple regression, each coefficient holding the other X fixed.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>The first data set is the earnings data: the hourly wage, a female dummy, and years of education, for almost 38 thousand workers.</p>
+    <p>Start with gender only. A dummy on the right-hand side is treated like any other X. The coefficient on female is negative: on average, women earn about 3.4 dollars an hour less than men.</p>
+    <p>Switch to years of education: one more year goes with about 1.3 dollars more per hour. Then include both, and we have a multiple regression with both coefficients.</p>
+  </aside>
+</section>
+
+<section class="slide" id="nl-inter" data-part="2 · Nonlinear regression" data-title="Interactions: two ways" data-pause>
+  <div class="slide-card">
+    <h2>Interactions: two ways to write them</h2>
+    <div class="mathblock">\[ \text{Wage}=\beta_0+\beta_1\text{Female}+\beta_2\text{Yrseduc}+\beta_3\,\text{Female}\times\text{Yrseduc}+u \]</div>
+    <div class="cols c-60">
+      <div class="pycell" data-colab="nl-inter"><textarea>
+import pandas as pd
+import statsmodels.formula.api as smf
+
+earnings = pd.read_csv("earnings.csv")
+
+# way 1: make the product yourself, then use it like any X
+earnings["FEMYEARS"] = earnings["FEMALE"] * earnings["YRSEDUC"]
+est = smf.ols("WAGE ~ FEMALE + YRSEDUC + FEMYEARS", data=earnings).fit()
+print(est.summary().tables[1])
+
+# way 2: let the formula make it (FEMALE*YRSEDUC is short for all three terms)
+est = smf.ols("WAGE ~ FEMALE + YRSEDUC + FEMALE:YRSEDUC", data=earnings).fit()
+print(est.params.round(3))
+</textarea></div>
+      <div>
+        <ul class="small">
+          <li id="inter-way1"><b>Way 1</b>: create the variable first. Use a name the data does not have yet, or the formula cannot find it.</li>
+          <li id="inter-way2"><b>Way 2</b>: <code>FEMALE:YRSEDUC</code> inside the formula. Same estimates.</li>
+          <li id="inter-res">The interaction: \(-0.032\) (SE 0.031, p = 0.29). Not significant: we cannot reject that a year of education pays the same for women and men.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>Now the interaction: does a year of education raise wages a bit more, or less, for women than for men? We add the product of female and years of education.</p>
+    <p>There are two ways. The first is to construct the variable yourself, female years, and put it in the formula. The second is to write female colon years of education in the formula, and Python builds the product.</p>
+    <p>Both give the same answer. The interaction is small, with a p-value of 0.29. It is not significant, so we cannot reject that the return to education is the same for women and men.</p>
+  </aside>
+</section>
+
+<section class="slide" id="nl-nomain" data-part="2 · Nonlinear regression" data-title="An interaction without its dummy" data-pause>
+  <div class="slide-card">
+    <h2>An interaction without its dummy: possible, but don't</h2>
+    <div class="cols c-60">
+      <div class="pycell" data-colab="nl-nomain"><textarea>
+import pandas as pd
+import statsmodels.formula.api as smf
+
+earnings = pd.read_csv("earnings.csv")
+
+# the interaction, but no FEMALE on its own
+est = smf.ols("WAGE ~ YRSEDUC + FEMALE:YRSEDUC", data=earnings).fit()
+print(est.params.round(3))
+</textarea></div>
+      <div>
+        <ul class="small">
+          <li id="nomain-what">Without <code>FEMALE</code>, the model forces women and men to have the <b>same intercept</b>: the gap is zero at zero years of education, and grows by −0.261 per year.</li>
+          <li id="nomain-rule">That is a strong assumption the data never got to test. <b>Rule:</b> when an interaction is in, keep both of its pieces.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>One more thing you could do is drop the female dummy and keep only the interaction. Usually we would not want that: it says there is no direct effect of being female on the wage, only an interaction effect.</p>
+    <p>That makes the results hard to interpret. Python lets you add the interaction without its two pieces, but keep both pieces when the interaction is in.</p>
+  </aside>
+</section>
+
+<section class="slide" id="nl-quad" data-part="2 · Nonlinear regression" data-title="A quadratic" data-pause>
+  <div class="slide-card">
+    <h2>A quadratic: test scores and district income</h2>
+    <div class="cols c-60">
+      <div class="pycell" data-colab="nl-quad"><textarea>
+import pandas as pd
+import numpy as np
+import statsmodels.formula.api as smf
+
+school = pd.read_csv("caschool.csv")   # 420 districts: testscr, income ($1000s)
+
+est = smf.ols("testscr ~ income", data=school).fit()
+print(est.summary().tables[1], "\nR-squared:", round(est.rsquared, 3))
+
+est = smf.ols("testscr ~ income + np.power(income, 2)", data=school).fit()
+print(est.summary().tables[1], "\nR-squared:", round(est.rsquared, 3))
+# the same model: "testscr ~ income + I(income**2)"
+</textarea></div>
+      <div>
+        <ul class="small">
+          <li id="quad-why">Why a curve? Raising a score from 600 to 610 is easier than from 680 to 690.</li>
+          <li id="quad-code"><code>np.power(income, 2)</code> squares income inside the formula. <code>I(income**2)</code> does the same.</li>
+          <li id="quad-res">\(\widehat{\text{testscr}} = 607.3 + 3.851\,\text{income} - 0.0423\,\text{income}^2\)</li>
+          <li id="quad-hard">The coefficients are hard to read one by one. A picture helps.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>For the quadratic regression we use the California school data: the district's average test score and income. A linear regression works, but we expect a nonlinear relationship: it is easier to raise a score from a low level than from an already high one.</p>
+    <p>So we add income squared. In the formula, np dot power of income, two, raises income to the second power. We get a coefficient on income and one on income squared. They are hard to interpret directly, so let's plot the fit.</p>
+  </aside>
+</section>
+
+<section class="slide" id="nl-quadplot" data-part="2 · Nonlinear regression" data-title="See the fit" data-pause>
+  <div class="slide-card">
+    <h2>See the fit: the line and the curve</h2>
+    <div class="cols c-60">
+      <div class="pycell" data-colab="nl-quadplot"><textarea>
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+from numpy.polynomial.polynomial import polyfit
+
+school = pd.read_csv("caschool.csv").sort_values("income")   # sorted, so the lines draw left to right
+income, score = school["income"], school["testscr"]
+
+b0, b1 = polyfit(income, score, 1)           # the linear fit
+c0, c1, c2 = polyfit(income, score, 2)       # the quadratic fit
+plt.plot(income, score, ".")
+plt.plot(income, b0 + b1 * income, "-")
+plt.plot(income, c0 + c1 * income + c2 * income**2, "-")
+plt.xlabel("Income ($1000s)"); plt.ylabel("Test score")
+plt.show()
+</textarea></div>
+      <div>
+        <ul class="small">
+          <li id="qp-colors">Orange: the line. Green: the quadratic. The curve follows the data much better at both ends.</li>
+          <li id="qp-r2">\(R^2\): 0.508 for the line, 0.556 for the quadratic.</li>
+          <li id="qp-test">Formally: the t-test on <code>income²</code> (t = −6.76), or an F-test on the quadratic term, rejects the straight line.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>The plot shows the data, the linear fit and the quadratic fit. The green curve fits the data much better than the orange line.</p>
+    <p>The R squared agrees: it is higher with the quadratic term. To check it statistically, test the coefficient on the squared term, with a t-test or an F-test.</p>
+  </aside>
+</section>
+
+<section class="slide" id="nl-logs" data-part="2 · Nonlinear regression" data-title="Logs: four models" data-pause>
+  <div class="slide-card">
+    <h2>Logs: sales and advertising, four ways</h2>
+    <div class="pycell" data-colab="nl-logs"><textarea>
+import pandas as pd
+import numpy as np
+import statsmodels.formula.api as smf
+
+sales = pd.read_csv("salesadvert.csv")   # 149 months: advert and sales, in $1000s
+
+for f in ["sales ~ advert", "sales ~ np.log(advert)",
+          "np.log(sales) ~ advert", "np.log(sales) ~ np.log(advert)"]:
+    est = smf.ols(f, data=sales).fit()
+    print(f"{f:32s} slope {est.params.iloc[1]:10.5f}   R-squared {est.rsquared:.3f}")
+</textarea></div>
+    <table class="t small" id="logs-table">
+      <thead><tr><th>Model</th><th>Formula</th><th class="num">Slope</th><th>Reading</th><th class="num">\(R^2\)</th></tr></thead>
+      <tbody>
+        <tr id="lg-1"><td>level-level</td><td><code>sales ~ advert</code></td><td class="num">7.19</td><td>$1,000 more advertising: $7,190 more sales</td><td class="num">0.173</td></tr>
+        <tr id="lg-2"><td>level-log</td><td><code>sales ~ np.log(advert)</code></td><td class="num">2,630</td><td>1% more advertising: 26.3 ($26,300) more sales. Diminishing returns</td><td class="num">0.248</td></tr>
+        <tr id="lg-3"><td>log-level</td><td><code>np.log(sales) ~ advert</code></td><td class="num">0.00084</td><td>$1,000 more advertising: 0.084% more sales</td><td class="num">0.171</td></tr>
+        <tr id="lg-4"><td>log-log</td><td><code>np.log(sales) ~ np.log(advert)</code></td><td class="num">0.336</td><td>1% more advertising: 0.34% more sales. A constant elasticity</td><td class="num">0.294</td></tr>
+      </tbody>
+    </table>
+    <div class="box key" id="logs-r2"><div class="label">Compare \(R^2\) only between models with the same Y</div><p>Level-log beats level-level (0.248 vs 0.173); log-log beats log-level (0.294 vs 0.171). Across the two pairs, \(R^2\) cannot decide: one explains sales, the other the log of sales.</p></div>
+  </div>
+  <aside class="script">
+    <p>Next, logs, with sales and advertising. The basic model regresses sales on advertising in levels: a positive coefficient.</p>
+    <p>The level-log model puts advertising in logs. The idea is diminishing returns: the first dollars of advertising are worth a lot, later ones less and less. The log-level model has log sales on the left: increasing returns. And the log-log model assumes a constant elasticity: raise advertising by one percent, and sales rise by beta one percent.</p>
+    <p>Be careful when you compare their R squared: it compares only models with the same Y. Level-log beats level-level, and log-log beats log-level.</p>
+  </aside>
+</section>
+
+<section class="slide" id="nl-loginc" data-part="2 · Nonlinear regression" data-title="Log or quadratic?" data-pause>
+  <div class="slide-card">
+    <h2>Back to the schools: log or quadratic?</h2>
+    <div class="cols c-60">
+      <div class="pycell" data-colab="nl-loginc"><textarea>
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import statsmodels.formula.api as smf
+from numpy.polynomial.polynomial import polyfit
+
+school = pd.read_csv("caschool.csv").sort_values("income")
+est = smf.ols("testscr ~ np.log(income)", data=school).fit()
+print(est.summary().tables[1], "\nR-squared:", round(est.rsquared, 4))
+
+income, score = school["income"], school["testscr"]
+a0, a1 = polyfit(np.log(income), score, 1)      # the level-log fit
+c0, c1, c2 = polyfit(income, score, 2)          # the quadratic fit
+plt.plot(income, score, ".")
+plt.plot(income, a0 + a1 * np.log(income), "-")
+plt.plot(income, c0 + c1 * income + c2 * income**2, "-")
+plt.xlabel("Income ($1000s)"); plt.ylabel("Test score")
+plt.show()
+</textarea></div>
+      <div>
+        <ul class="small">
+          <li id="li-r2">Same Y, so \(R^2\) compares: log 0.5625, quadratic 0.5562. The log fits slightly better.</li>
+          <li id="li-shape">The quadratic must turn down: past an income of $45,500 it predicts <b>lower</b> scores for richer districts. The log keeps rising, more and more slowly.</li>
+          <li id="li-pick">Which shape makes sense for incomes beyond the data? That is a question for your judgment, not for \(R^2\).</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>Back to the test scores. Instead of a quadratic, fit a log model: the score on the log of income. The log model has an advantage: a quadratic implies that the effect of income turns negative when income is high enough, which is probably not true. The log keeps the effect positive.</p>
+    <p>The R squared of the log model is slightly higher than the quadratic's, and both have the same Y, so we can compare them. In the plot, the orange curve is the log, the green one the quadratic. At high incomes the quadratic bends down; the log does not.</p>
+  </aside>
+</section>
+
+<section class="slide" id="nl-oj" data-part="2 · Nonlinear regression" data-title="Demand: elasticity at the means" data-pause>
+  <div class="slide-card">
+    <h2>Orange juice: a linear demand curve and its elasticity</h2>
+    <div class="cols c-60">
+      <div class="pycell" data-colab="nl-oj"><textarea>
+import pandas as pd
+import statsmodels.formula.api as smf
+
+oj = pd.read_csv("rfj_small.csv")    # Tropicana's quantity q1 and price p1
+
+est = smf.ols("q1 ~ p1", data=oj).fit()
+print(est.params.round(3))
+
+# elasticity = (dQ/dP) x (P/Q), here at the average price and quantity
+elasticity = est.params["p1"] * oj["p1"].mean() / oj["q1"].mean()
+print(round(elasticity, 2))
+</textarea></div>
+      <div>
+        <div class="mathblock" id="oj-formula">\[ E_d=\frac{\%\Delta Q}{\%\Delta P}=\frac{\partial Q}{\partial P}\cdot\frac{P}{Q} \]</div>
+        <ul class="small">
+          <li id="oj-slope">\(\partial Q/\partial P\) is the slope: \(-80.93\).</li>
+          <li id="oj-means">At the average price ($2.51) and quantity (61.5): \(-80.93\times 2.505/61.50=-3.30\).</li>
+          <li id="oj-varies">On a straight demand line the elasticity changes along the line: −1.6 at $2, −11.4 at $3.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>Finally, orange juice demand. The data report the quantity and the price of three brands. We start with a linear demand model for Tropicana: its quantity on its price.</p>
+    <p>From it we can compute the elasticity of demand: the percent change in quantity divided by the percent change in price, which is the slope times P over Q. The slope is the coefficient on p1. For P and Q we plug in the average price and the average quantity. The elasticity at the means is about minus 3.3.</p>
+  </aside>
+</section>
+
+<section class="slide" id="nl-ojlog" data-part="2 · Nonlinear regression" data-title="Demand: constant elasticity" data-pause>
+  <div class="slide-card">
+    <h2>A constant elasticity: the log-log demand curve</h2>
+    <div class="cols c-60">
+      <div class="pycell" data-colab="nl-ojlog"><textarea>
+import pandas as pd
+import numpy as np
+import statsmodels.formula.api as smf
+
+oj = pd.read_csv("rfj_small.csv")
+
+est = smf.ols("np.log(q1) ~ np.log(p1)", data=oj).fit()
+print(est.summary().tables[1])        # the slope is the elasticity
+</textarea></div>
+      <div>
+        <ul class="small">
+          <li id="ll-direct">In a log-log model the slope <b>is</b> the elasticity: \(-2.90\) (SE 0.15). No means needed.</li>
+          <li id="ll-diff">Why not −3.30? The two models assume different shapes. The straight line has a different elasticity at every price; the log-log curve has the same elasticity at every price.</li>
+        </ul>
+        <div class="box key"><div class="label">Which one?</div><p>Two models, two assumptions, two answers. Know which assumption you are making when you report an elasticity.</p></div>
+      </div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>A more direct way to get an elasticity is to estimate a constant elasticity demand: a log-log model. The coefficient on log price is the elasticity itself: about minus 2.9.</p>
+    <p>It differs from the minus 3.3 of the linear model because the assumptions differ. The linear demand model assumes a straight line between quantity and price, so the elasticity changes along it. The constant elasticity model assumes the same elasticity at every price.</p>
+  </aside>
+</section>
+
+<section class="slide" id="nl-try" data-part="2 · Nonlinear regression" data-title="Try it: three shapes" data-pause>
+  <div class="slide-card">
+    <h2>Try it: three shapes for the same data</h2>
+    <div class="widget" data-widget="forms"></div>
+    <p class="small">The effect of $1,000 more income is the change in the predicted score, read off the curve. For the line it is the same everywhere; for the curves it depends on where you start.</p>
+  </div>
+  <aside class="script">
+    <p>Here are the 420 school districts with three shapes: the line, the quadratic and the log. Pick a shape, and move the slider to choose a district income.</p>
+    <p>Read the effect of one thousand dollars more income below the chart. For the line it is the same 1.9 points everywhere. For the quadratic and the log it is large at low incomes and small at high incomes.</p>
+    <p>Now go to the far right. Past about 45 thousand dollars, the quadratic says more income lowers the score. The log never does. Only three districts are that rich, so the data say little there: the shape you choose does.</p>
+  </aside>
+</section>
+
+<section class="slide" id="check-2" data-part="2 · Nonlinear regression" data-pause>
+  <div class="slide-card">
+    <h2>Self-check</h2>
+    <div class="quiz" data-answer="c">
+      <div class="q">1. Which formula gives the same estimates as <code>"WAGE ~ FEMALE + YRSEDUC + FEMYEARS"</code>, where <code>FEMYEARS</code> = <code>FEMALE</code> × <code>YRSEDUC</code>?</div>
+      <button class="opt" data-k="a"><code>"WAGE ~ FEMALE:YRSEDUC"</code></button><button class="opt" data-k="b"><code>"WAGE ~ YRSEDUC + FEMALE:YRSEDUC"</code></button><button class="opt" data-k="c"><code>"WAGE ~ FEMALE*YRSEDUC"</code></button>
+      <div class="explain"><code>FEMALE*YRSEDUC</code> is short for <code>FEMALE + YRSEDUC + FEMALE:YRSEDUC</code>. The other two leave out pieces of the interaction.</div>
+    </div>
+    <div class="quiz" data-answer="b">
+      <div class="q">2. <code>np.log(sales) ~ np.log(advert)</code> has a slope of 0.336. Doubling advertising (+100%) raises sales by about</div>
+      <button class="opt" data-k="a">0.336%</button><button class="opt" data-k="b">34%, as a rough approximation (the exact change is 2<sup>0.336</sup> − 1 = 26%)</button><button class="opt" data-k="c">$336</button>
+      <div class="explain">The log-log slope is an elasticity: 1% more advertising, 0.336% more sales. For a change as large as 100%, the percent approximation is rough; the exact factor is 2 to the power 0.336, about 1.26.</div>
+    </div>
+    <div class="quiz" data-answer="a">
+      <div class="q">3. Can you compare the R² of <code>sales ~ advert</code> (0.173) with that of <code>np.log(sales) ~ np.log(advert)</code> (0.294)?</div>
+      <button class="opt" data-k="a">No: they explain different Y's (sales vs. log sales)</button><button class="opt" data-k="b">Yes: the log-log model fits better</button><button class="opt" data-k="c">Yes, but only with adjusted R²</button>
+      <div class="explain">R² is the share of the variance of Y that the model explains. With different Y's the two shares are of different things.</div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>Before moving on, three quick questions to check your understanding. Click an answer to see whether you got it and why. Nothing here is graded.</p>
+  </aside>
+</section>
+
+<!-- ======================================================================= PART 3 -->
+<section class="slide" id="cv-goal" data-part="3 · The best prediction" data-title="Which X's, which shape?">
+  <div class="slide-card">
+    <h2>Which X's, and which shape?</h2>
+    <p class="lead">We can now add many X's and bend the line with squares, logs and interactions. How many, and which ones? It depends on the goal.</p>
+    <div class="vs">
+      <div class="box" id="goal-causal"><div class="label"><b>Goal 1:</b> a causal effect</div>
+        <ul class="small">
+          <li>Make the zero conditional mean assumption as believable as you can: no omitted variable bias.</li>
+          <li>That takes knowledge of the setting and judgment.</li>
+          <li><b>Do not chase fit.</b> A model with a low \(R^2\) can estimate a causal effect well.</li>
+        </ul>
+      </div>
+      <div class="box key" id="goal-predict"><div class="label"><b>Goal 2:</b> a prediction</div>
+        <ul class="small">
+          <li>Here <b>fit is the goal</b>.</li>
+          <li>But fit to <b>which</b> data? The data we have, or the new cases we will predict?</li>
+          <li>With many candidate X's (hundreds in today's data), the answer matters a lot.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>We can now include many X's, and allow quite complex shapes with powers, logs and interactions. So which X's, and how much curvature, should go into a model?</p>
+    <p>The answer depends on the goal. If the goal is a causal effect, the focus is on the zero conditional mean assumption: avoid omitted variable bias. That takes knowledge of the setting and judgment, and you should not be overly focused on fit.</p>
+    <p>If the goal is prediction, fit is exactly what you care about. But fit to which data? The data you have, or the new cases you want to predict? With many candidate variables, that question matters a lot.</p>
+  </aside>
+</section>
+
+<section class="slide" id="cv-r2" data-part="3 · The best prediction" data-title="R² always goes up" data-pause>
+  <div class="slide-card">
+    <h2>In the data we have, \(R^2\) always goes up</h2>
+    <div class="cols c-60">
+      <div class="pycell" data-colab="cv-r2"><textarea>
+import pandas as pd
+import statsmodels.formula.api as smf
+
+school = pd.read_csv("caschool.csv")
+# standardized income keeps the powers small (income**10 would be about 10**17)
+school["z"] = (school.income - school.income.mean()) / school.income.std()
+
+for k in range(1, 11):        # polynomials of degree 1 to 10
+    f = "testscr ~ z" + "".join(f" + I(z**{j})" for j in range(2, k + 1))
+    est = smf.ols(f, data=school).fit()
+    print(f"degree {k:2d}   R-squared {est.rsquared:.4f}   adjusted {est.rsquared_adj:.4f}")
+</textarea></div>
+      <div>
+        <table class="t small" id="r2-table">
+          <thead><tr><th>Degree</th><th class="num">\(R^2\)</th><th class="num">adj. \(R^2\)</th></tr></thead>
+          <tbody>
+            <tr><td>1 (line)</td><td class="num">0.5076</td><td class="num">0.5064</td></tr>
+            <tr><td>2</td><td class="num">0.5562</td><td class="num">0.5540</td></tr>
+            <tr><td>4</td><td class="num">0.5636</td><td class="num">0.5594</td></tr>
+            <tr><td>6</td><td class="num">0.5667</td><td class="num">0.5604</td></tr>
+            <tr><td>8</td><td class="num">0.5670</td><td class="num">0.5585</td></tr>
+            <tr><td>10</td><td class="num">0.5686</td><td class="num">0.5581</td></tr>
+          </tbody>
+        </table>
+        <p class="small" id="r2-why">Adding a term can only lower the sum of squared residuals: OLS can always set its coefficient to zero. So \(R^2\) never falls, even for useless terms.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>Take the test scores and keep adding powers of income: a line, a quadratic, a cubic, all the way to a polynomial of degree ten. Run the cell.</p>
+    <p>R squared goes up every time. It must. Adding a term can only lower the sum of squared residuals, because OLS could always set the new coefficient to zero. So in the data we already have, the most complicated model always looks best.</p>
+    <p>The adjusted R squared rises at first, and then stops rising.</p>
+  </aside>
+</section>
+
+<section class="slide" id="cv-overfit" data-part="3 · The best prediction" data-title="Overfitting">
+  <div class="slide-card">
+    <h2>Overfitting: memorizing the noise</h2>
+    <div class="cols">
+      <div>
+        <ul class="small">
+          <li id="of-goal">We estimate with the data we <b>have</b>, but the goal is to predict data we have <b>not yet seen</b>.</li>
+          <li id="of-noise">Chasing in-sample fit, a flexible model starts to fit the <b>noise</b> (the error term) as if it were <b>signal</b>: it memorizes the sample instead of learning the pattern.</li>
+          <li id="of-bad">An overfit model can predict new data <b>much worse</b> than a simpler one, although its in-sample \(R^2\) is higher.</li>
+        </ul>
+      </div>
+      <div>
+        <p class="small">50 districts drawn at random to estimate the polynomial; the other 370 play the "new" data.</p>
+        <table class="t small" id="of-table">
+          <thead><tr><th>Degree</th><th class="num">\(R^2\), the 50</th><th class="num">\(R^2\), the 370 new</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td class="num">0.518</td><td class="num">0.490</td></tr>
+            <tr class="hi"><td>2</td><td class="num">0.536</td><td class="num">0.554</td></tr>
+            <tr><td>4</td><td class="num">0.572</td><td class="num bad">−2.09</td></tr>
+            <tr><td>6</td><td class="num">0.585</td><td class="num bad">−62.5</td></tr>
+            <tr><td>8</td><td class="num">0.602</td><td class="num bad">−29 million</td></tr>
+          </tbody>
+        </table>
+        <p class="small">An \(R^2\) below 0 on new data: the curve predicts worse than the plain average of the scores.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>This is overfitting. We choose the coefficients to fit the data we have, but our real goal is to predict data we have not seen yet.</p>
+    <p>A flexible model that chases in-sample fit starts to fit the noise, the error term, as if it were signal. It memorizes the sample instead of learning the pattern.</p>
+    <p>Look at the table. We estimate polynomials on 50 randomly drawn districts and predict the other 370. In the 50, R squared rises with every degree. On the new districts, the quadratic does best, and the higher degrees are a disaster. A negative R squared means the curve predicts worse than the plain average.</p>
+  </aside>
+</section>
+
+<section class="slide" id="cv-try1" data-part="3 · The best prediction" data-title="Try it: overfit a curve" data-pause>
+  <div class="slide-card">
+    <h2>Try it: overfit a curve</h2>
+    <div class="widget" data-widget="overfit"></div>
+    <p class="small">Dark dots: the districts used to estimate the curve. Light dots: the other districts, the "new" data. Right: \(R^2\) in the sample (blue) and on the new data (orange) for every degree.</p>
+  </div>
+  <aside class="script">
+    <p>Try it yourself. The dark dots are the districts the curve is estimated on, the light dots the rest. Raise the degree of the polynomial with the slider.</p>
+    <p>On the right, the blue line is R squared in the sample: it only goes up. The orange line is R squared on the new districts: it rises a little, then falls off a cliff. The curve wiggles to catch a few dots and shoots off where there are no dots.</p>
+    <p>Draw a new sample a few times, and try a sample of 25 or 100 districts. The smaller the sample, the sooner overfitting starts.</p>
+  </aside>
+</section>
+
+<section class="slide" id="cv-penalty" data-part="3 · The best prediction" data-title="Penalties for complexity">
+  <div class="slide-card">
+    <h2>One guard: penalize complexity</h2>
+    <div class="cols c-40">
+      <div>
+        <ul class="small">
+          <li id="pen-adj"><b>Adjusted \(R^2\)</b> adds a penalty for each extra coefficient to the in-sample \(R^2\).</li>
+          <li id="pen-ic"><b>AIC</b> and <b>BIC</b> (Akaike and Bayesian information criteria) do the same, with better theoretical support. Lower is better; BIC's penalty is larger.</li>
+          <li id="pen-where">Python prints them in every <code>summary()</code>, top right: <code>est.aic</code>, <code>est.bic</code>.</li>
+          <li id="pen-limit">They work best when the number of observations is large relative to the number of X's.</li>
+        </ul>
+      </div>
+      <div>
+        <table class="t small" id="pen-table">
+          <thead><tr><th>Model</th><th class="num">coefficients</th><th class="num">adj. \(R^2\)</th><th class="num">AIC</th><th class="num">BIC</th></tr></thead>
+          <tbody>
+            <tr><td>linear</td><td class="num">2</td><td class="num">0.5064</td><td class="num">3373.1</td><td class="num">3381.2</td></tr>
+            <tr><td>quadratic</td><td class="num">3</td><td class="num">0.5540</td><td class="num">3331.4</td><td class="num">3343.5</td></tr>
+            <tr><td>degree 4</td><td class="num">5</td><td class="num">0.5594</td><td class="num">3328.4</td><td class="num">3348.6</td></tr>
+            <tr><td>degree 6</td><td class="num">7</td><td class="num">0.5604</td><td class="num">3329.4</td><td class="num">3357.7</td></tr>
+            <tr><td>degree 10</td><td class="num">11</td><td class="num">0.5581</td><td class="num">3335.5</td><td class="num">3379.9</td></tr>
+            <tr class="hi"><td>log</td><td class="num">2</td><td class="num">0.5615</td><td class="num">3323.4</td><td class="num">3331.5</td></tr>
+          </tbody>
+        </table>
+        <p class="small">All three measures pick the log model: as good a fit as the polynomials, with two coefficients.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>How do we guard against overfitting? One way is to penalize complexity. The adjusted R squared does that: it subtracts a penalty for every extra coefficient.</p>
+    <p>Two other measures, AIC and BIC, the information criteria, do the same with better theoretical support. For both, lower is better, and BIC penalizes extra coefficients more. Python prints them in every regression summary.</p>
+    <p>For the test scores, all three pick the log model: it fits as well as the polynomials, with only two coefficients.</p>
+  </aside>
+</section>
+
+<section class="slide" id="cv-split" data-part="3 · The best prediction" data-title="Sample splitting" data-pause>
+  <div class="slide-card">
+    <h2>A better guard: hold out a test sample</h2>
+    <div class="vs">
+      <div class="box" id="split-train"><div class="label"><b>Training sample</b> (here 80%)</div><p>Estimate every candidate model on it.</p></div>
+      <div class="box key" id="split-test"><div class="label"><b>Test</b> (or validation) <b>sample</b> (20%)</div><p>Never used to estimate. Predict it with each model, and record the out-of-sample \(R^2\) or mean squared error.</p></div>
+    </div>
+    <div class="pycell" data-colab="cv-split"><textarea>
+import numpy as np
+import pandas as pd
+import statsmodels.formula.api as smf
+
+school = pd.read_csv("caschool.csv")
+idx = np.random.default_rng(472).permutation(len(school))     # a random order (fixed seed)
+test, train = school.iloc[idx[:84]], school.iloc[idx[84:]]    # 84 test districts, 336 training
+
+for f in ["testscr ~ income", "testscr ~ income + I(income**2)", "testscr ~ np.log(income)"]:
+    est = smf.ols(f, data=train).fit()                  # estimate on the training sample only
+    err = test["testscr"] - est.predict(test)           # prediction errors in the test sample
+    r2_test = 1 - (err**2).sum() / ((test["testscr"] - test["testscr"].mean())**2).sum()
+    print(f"{f:32s} R2 training {est.rsquared:.3f}   R2 test {r2_test:.3f}   RMSE test {np.sqrt((err**2).mean()):.2f}")
+</textarea></div>
+    <p class="small" id="split-res">Test-sample \(R^2\): line 0.500, quadratic 0.504, <b>log 0.512</b>. RMSE, the root mean squared error, is the typical size of a prediction error, in test-score points.</p>
+  </div>
+  <aside class="script">
+    <p>A better approach is to measure out-of-sample performance directly. We cannot see the future data, but we can imitate it: hold out a random part of our data and do not use it for estimation.</p>
+    <p>The part used to estimate is the training sample. The part held out is the test sample, or validation sample. Estimate each model on the training sample, predict the test sample, and record the out-of-sample R squared or the mean squared error.</p>
+    <p>Run the cell. On the 84 districts held out, the log model predicts best.</p>
+  </aside>
+</section>
+
+<section class="slide" id="cv-kfold" data-part="3 · The best prediction" data-title="k-fold cross-validation">
+  <div class="slide-card">
+    <h2>k-fold cross-validation: every district gets to be "new" once</h2>
+    <p class="small" id="kf-why">One split throws away 20% of the data for estimation, and its answer depends on which 20% you happened to hold out. Cross-validation repeats the split and averages.</p>
+    <div class="folds" id="kf-diagram">
+      <span></span><span class="head">fold 1</span><span class="head">fold 2</span><span class="head">fold 3</span><span class="head">fold 4</span><span class="head">fold 5</span><span class="head">test error</span>
+      <span class="rlab">round 1</span><span class="cell test"></span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="res">MSE₁</span>
+      <span class="rlab">round 2</span><span class="cell"></span><span class="cell test"></span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="res">MSE₂</span>
+      <span class="rlab">round 3</span><span class="cell"></span><span class="cell"></span><span class="cell test"></span><span class="cell"></span><span class="cell"></span><span class="res">MSE₃</span>
+      <span class="rlab">round 4</span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell test"></span><span class="cell"></span><span class="res">MSE₄</span>
+      <span class="rlab">round 5</span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell test"></span><span class="res">MSE₅</span>
+    </div>
+    <div class="legend-row"><span><i style="background:var(--c-sample);opacity:.55"></i>training: estimate the model</span><span><i style="background:var(--c-est)"></i>test: predict it, record the error</span></div>
+    <ol class="small">
+      <li id="kf-1">Split the data at random into \(K\) blocks, the <b>folds</b> (here \(K = 5\)).</li>
+      <li id="kf-2">Leave one fold out, estimate on the other four, predict the left-out fold and record its mean squared error. Repeat for every fold.</li>
+      <li id="kf-3">Average the \(K\) errors. Do this for every candidate model and pick the one with the <b>smallest</b> average error.</li>
+    </ol>
+    <p class="small" id="kf-rule">Use all the data, but <b>never</b> the same data to estimate and to test a given model.</p>
+  </div>
+  <aside class="script">
+    <p>A single split has two problems: it throws away part of the data for estimation, and the answer depends on which part you happened to hold out. Cross-validation repeats the split.</p>
+    <p>K-fold cross-validation has three steps. First, split the data at random into K blocks, called folds, for example five. Second, leave one fold out, estimate the model on the other four, predict the fold you left out, and record the mean squared error. Repeat this for every fold. Third, average the errors over the folds.</p>
+    <p>Do this for every candidate model, and choose the one with the smallest average error. The key idea: use all the data, but never the same data to estimate and to test a given model.</p>
+  </aside>
+</section>
+
+<section class="slide" id="cv-python" data-part="3 · The best prediction" data-title="Cross-validation in Python" data-pause>
+  <div class="slide-card">
+    <h2>Cross-validation in Python, by hand</h2>
+    <div class="cols c-60">
+      <div class="pycell" data-colab="cv-python"><textarea>
+import numpy as np
+import pandas as pd
+import statsmodels.formula.api as smf
+
+school = pd.read_csv("caschool.csv")
+school["z"] = (school.income - school.income.mean()) / school.income.std()
+folds = np.array_split(np.random.default_rng(472).permutation(len(school)), 5)   # 5 folds of 84
+
+def cv_rmse(formula):
+    mse = []
+    for f in folds:                                     # leave out one fold at a time
+        test, train = school.iloc[f], school.drop(school.index[f])
+        est = smf.ols(formula, data=train).fit()
+        mse.append(((test.testscr - est.predict(test))**2).mean())
+    return np.sqrt(np.mean(mse))                        # average over the 5 folds
+
+models = {"linear": "testscr ~ z", "quadratic": "testscr ~ z + I(z**2)",
+          "degree 4": "testscr ~ z + I(z**2) + I(z**3) + I(z**4)",
+          "degree 8": "testscr ~ z" + "".join(f" + I(z**{j})" for j in range(2, 9)),
+          "log": "testscr ~ np.log(income)"}
+for name, f in models.items():
+    print(f"{name:10s} cross-validated RMSE {cv_rmse(f):7.2f}")
+</textarea></div>
+      <div>
+        <table class="t small" id="cv-table">
+          <thead><tr><th>Model</th><th class="num">in-sample \(R^2\)</th><th class="num">CV RMSE</th></tr></thead>
+          <tbody>
+            <tr><td>linear</td><td class="num">0.508</td><td class="num">13.45</td></tr>
+            <tr><td>quadratic</td><td class="num">0.556</td><td class="num">12.73</td></tr>
+            <tr><td>degree 4</td><td class="num">0.564</td><td class="num">12.64</td></tr>
+            <tr><td>degree 8</td><td class="num">0.567</td><td class="num bad">66.58</td></tr>
+            <tr class="hi"><td>log</td><td class="num">0.563</td><td class="num">12.64</td></tr>
+          </tbody>
+        </table>
+        <ul class="small">
+          <li id="cvp-8">Degree 8 has the highest in-sample \(R^2\) and by far the worst prediction: in one fold its curve shoots off for the richest districts (that fold's RMSE is 146).</li>
+          <li id="cvp-log">The log ties with degree 4, with half the coefficients. Simple wins the tie.</li>
+          <li id="cvp-sk">Packages do this for you, e.g. <code>sklearn</code>'s <code>cross_val_score</code> (in the notebook).</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>Here is five-fold cross-validation written out in Python. We shuffle the 420 districts once and cut them into five folds. The function leaves out one fold at a time, estimates on the rest, and records the squared prediction errors in the left-out fold. It returns the square root of the average, the cross-validated RMSE.</p>
+    <p>Run it. The line has the largest error of the reasonable models. The quadratic is better, and the log and the degree-four polynomial are best, tied. Degree eight, with the highest R squared of all, predicts terribly: in one fold its curve shoots off for the richest districts. Between two models that predict equally well, take the simpler one: the log.</p>
+  </aside>
+</section>
+
+<section class="slide" id="cv-try2" data-part="3 · The best prediction" data-title="Try it: five folds" data-pause>
+  <div class="slide-card">
+    <h2>Try it: walk through the five folds</h2>
+    <div class="widget" data-widget="kfold"></div>
+  </div>
+  <aside class="script">
+    <p>Walk through the five folds yourself. Pick a model, then press next fold. The orange circles are the districts left out in this round, the blue dots the ones used to estimate the curve. The table records the error in each fold, and the bars on the right compare the models.</p>
+    <p>Try the degree-eight polynomial, and watch the round where the richest districts are left out.</p>
+  </aside>
+</section>
+
+<section class="slide" id="cv-titanic" data-part="3 · The best prediction" data-title="Back to the Titanic" data-pause>
+  <div class="slide-card">
+    <h2>Back to the Titanic: which LPM predicts best?</h2>
+    <div class="cols c-60">
+      <div class="pycell" data-colab="cv-titanic"><textarea>
+import numpy as np
+import pandas as pd
+import statsmodels.formula.api as smf
+
+titanic = pd.read_csv("titanic2.csv")
+folds = np.array_split(np.random.default_rng(472).permutation(len(titanic)), 5)
+
+models = {"Fare": "Survived ~ Fare", "Male": "Survived ~ Male",
+          "4 X's": "Survived ~ Male + Class + Age + Fare",
+          "6 X's": "Survived ~ Male + Class + Age + Fare + SiblingsSpouses + ParentsorChildren",
+          "6 X's, by sex": "Survived ~ Male * (Class + Age + SiblingsSpouses + ParentsorChildren) + Fare"}
+for name, f in models.items():
+    mse, right = [], []
+    for k in folds:
+        test, train = titanic.iloc[k], titanic.drop(titanic.index[k])
+        p = smf.ols(f, data=train).fit().predict(test)     # predicted probabilities, left-out passengers
+        mse.append(((test.Survived - p)**2).mean())
+        right.append(((p > 0.5) == test.Survived).mean())  # predict "survived" when p > 0.5
+    print(f"{name:14s} CV mean squared error {np.mean(mse):.4f}   share predicted right {np.mean(right):.3f}")
+</textarea></div>
+      <div>
+        <table class="t small" id="tcv-table">
+          <thead><tr><th>Model</th><th class="num">CV MSE</th><th class="num">share right</th></tr></thead>
+          <tbody>
+            <tr><td><code>Fare</code> only</td><td class="num">0.2216</td><td class="num">0.658</td></tr>
+            <tr><td><code>Male</code> only</td><td class="num">0.1669</td><td class="num">0.787</td></tr>
+            <tr><td>4 X's</td><td class="num">0.1471</td><td class="num">0.788</td></tr>
+            <tr><td>6 X's</td><td class="num">0.1447</td><td class="num">0.798</td></tr>
+            <tr class="hi"><td>6 X's, by sex</td><td class="num">0.1403</td><td class="num">0.817</td></tr>
+          </tbody>
+        </table>
+        <ul class="small">
+          <li id="tcv-how">The same recipe works for a binary Y: the error is \(Y - \hat p\), and a prediction is "right" when it says survived (\(\hat p > 0.5\)) for a survivor.</li>
+          <li id="tcv-res">Letting the effects of class, age and family differ between men and women predicts best: 82% right on passengers the model never saw.</li>
+          <li id="tcv-n">With 884 passengers and at most 11 coefficients, in-sample and cross-validated errors are close: little room to overfit here.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>Cross-validation works the same way for the linear probability model. The prediction error is survived minus the predicted probability. We can also count how often the model is right if we predict survived whenever the probability is above one half.</p>
+    <p>Run the cell. Sex alone gets 79 percent of the left-out passengers right. Adding class, age, fare and family lowers the error. The best model lets those effects differ between men and women: 82 percent right, on passengers it never saw.</p>
+  </aside>
+</section>
+
+<section class="slide" id="cv-select" data-part="3 · The best prediction" data-title="Choosing among many X's">
+  <div class="slide-card">
+    <h2>Choosing among many X's</h2>
+    <p class="small" id="sel-idea">The recipe: list candidate models, then pick the one with the best predictive performance: adjusted \(R^2\), AIC or BIC, or better, the error on held-out data.</p>
+    <div class="grid3">
+      <div class="box" id="sel-bss"><div class="label"><b>Best subset</b></div><p class="small">Fit OLS to <b>every</b> combination of the \(p\) candidate X's: \(2^p\) models. With 3 X's, 8 models. With 20, 1,048,576. With 30, over a billion.</p></div>
+      <div class="box" id="sel-fss"><div class="label"><b>Forward stepwise</b></div><p class="small">Start with no X. Add the one X that helps most, then the next best given that one, and so on. With 20 X's: 211 models. Not guaranteed to find the best set, but usually close.</p></div>
+      <div class="box" id="sel-lasso"><div class="label"><b>Lasso, random forests</b></div><p class="small">Newer methods that scale to very many X's, even more X's than observations, where OLS fails. In <code>sklearn</code>. Beyond this course, but built on what you now know.</p></div>
+    </div>
+    <div class="box key" id="sel-nfl"><div class="label">No free lunch</div><p>No model is best for every problem. Cross-validation is how you find out which one is best for <b>yours</b>.</p></div>
+  </div>
+  <aside class="script">
+    <p>Finally, what if you have many candidate X's? The recipe is always the same: find a set of promising candidate models, and pick the one with the best predictive performance, using the adjusted R squared, AIC or BIC, or better, the error on held-out data.</p>
+    <p>Best subset selection fits every combination of the X's: two to the power p models. With twenty X's, that is over a million regressions. Forward stepwise selection adds the X's one at a time, each time the one that helps most. It needs far fewer models, and usually comes close.</p>
+    <p>Newer methods such as the lasso and random forests scale to very many X's. They are beyond this course, but they are built on the ideas you now know. And there is no single best model for every problem: cross-validation tells you which one works best for yours.</p>
+  </aside>
+</section>
+
+<section class="slide" id="check-3" data-part="3 · The best prediction" data-pause>
+  <div class="slide-card">
+    <h2>Self-check</h2>
+    <div class="quiz" data-answer="b">
+      <div class="q">1. You add ten random, irrelevant X's to a regression. What happens to the in-sample R²?</div>
+      <button class="opt" data-k="a">It falls, because the X's are useless</button><button class="opt" data-k="b">It rises (or stays the same): OLS uses the X's to fit noise</button><button class="opt" data-k="c">It stays exactly the same</button>
+      <div class="explain">An extra X can only lower the sum of squared residuals. That is why in-sample R² cannot choose a prediction model.</div>
+    </div>
+    <div class="quiz" data-answer="c">
+      <div class="q">2. In 5-fold cross-validation, each observation is used</div>
+      <button class="opt" data-k="a">only for estimation</button><button class="opt" data-k="b">once for estimation and four times for testing</button><button class="opt" data-k="c">four times for estimation and once for testing</button>
+      <div class="explain">Each fold is left out once. In the other four rounds, its observations are part of the training data.</div>
+    </div>
+    <div class="quiz" data-answer="a">
+      <div class="q">3. Model A has in-sample R² 0.60 and cross-validated RMSE 15. Model B has R² 0.55 and cross-validated RMSE 12. To predict new cases, choose</div>
+      <button class="opt" data-k="a">B: smaller errors on data it did not see</button><button class="opt" data-k="b">A: higher R²</button><button class="opt" data-k="c">either: they are equally good</button>
+      <div class="explain">A's higher in-sample R² is the sign of overfitting. For prediction, out-of-sample error is what counts.</div>
+    </div>
+  </div>
+  <aside class="script">
+    <p>Before moving on, three quick questions to check your understanding. Click an answer to see whether you got it and why. Nothing here is graded.</p>
+  </aside>
+</section>
+
+<!-- ======================================================================= WRAP-UP -->
+<section class="slide" id="summary" data-part="Wrap-up">
+  <div class="slide-card">
+    <h2>Summary</h2>
+    <table class="t small">
+      <thead><tr><th>You want</th><th>In Python</th><th>How to read it</th></tr></thead>
+      <tbody>
+        <tr id="sum-lpm"><td>A binary Y</td><td><code>smf.ols("y ~ x1 + x2", data=d).fit(cov_type="HC1")</code></td><td>A coefficient is the change in the probability that Y = 1. Always robust standard errors. Predictions can fall outside 0 and 1; logit and probit fix that.</td></tr>
+        <tr id="sum-inter"><td>An interaction</td><td><code>"y ~ D + x + D:x"</code> or <code>"y ~ D*x"</code></td><td>Keep both pieces. The interaction is the difference in slopes.</td></tr>
+        <tr id="sum-quad"><td>A curve</td><td><code>"y ~ x + I(x**2)"</code>, <code>"y ~ np.log(x)"</code></td><td>Read the effect off the curve at a given X. Logs: percent changes, elasticities.</td></tr>
+        <tr id="sum-r2"><td>To compare fits</td><td><code>est.rsquared</code>, <code>est.rsquared_adj</code>, <code>est.aic</code></td><td>Only between models with the same Y. In-sample \(R^2\) always rises with more terms.</td></tr>
+        <tr id="sum-cv"><td>The model that predicts best</td><td>a test sample, or k-fold cross-validation</td><td>Estimate on the training data, measure the error on data the model did not see, choose the smallest.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <aside class="script">
+    <p>Let's wrap up. When Y is zero or one, OLS becomes the linear probability model. A coefficient is a change in the probability that Y equals one. Always use robust standard errors, and remember that predictions can fall outside zero and one.</p>
+    <p>For nonlinear shapes, add interactions, squares and logs in the formula, and read the effect off the curve. Compare R squared only between models with the same Y.</p>
+    <p>To choose a model for prediction, do not trust the in-sample fit. Measure the error on data the model has not seen, with a test sample or with k-fold cross-validation, and pick the smallest.</p>
+  </aside>
+</section>
+
+<section class="slide" id="next" data-part="Wrap-up">
+  <div class="slide-card">
+    <h2>Practice, and what comes next</h2>
+    <div class="cols">
+      <div>
+        <h3>Practice notebook</h3>
+        <p>All the code from this module, plus short exercises: the LPM with more X's and with an interaction, the two wage lines in a picture, cross-price elasticities, a test sample of your own, and cross-validation with <code>sklearn</code>.</p>
+        <div class="btn-row" data-notebook-links></div>
+        <p class="small">In Colab: <i>File → Save a copy in Drive</i> to keep your own version.</p>
+      </div>
+      <div>
+        <h3>Next</h3>
+        <p>This was the last module. Next come the group presentations and the final exam. Good luck!</p>
+      </div>
+    </div>
+    <p class="src">References: Stock &amp; Watson, <i>Introduction to Econometrics</i>, chapters 8 and 11; Békés &amp; Kézdi, <i>Data Analysis for Business, Economics, and Policy</i>, chapters 8, 11, 13 and 14; James, Witten, Hastie &amp; Tibshirani, <i>An Introduction to Statistical Learning</i>, chapter 5 (cross-validation). Data: the Titanic, earnings, school, sales and orange-juice files of the course.</p>
+  </div>
+  <aside class="script">
+    <p>That's it for this module. If you want to keep the code, open the practice notebook.</p>
+  </aside>
+</section>
+
+</div><!-- deck -->
+</body>
+</html>
