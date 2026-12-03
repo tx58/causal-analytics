@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Presentation order</title>
+<style>
+  :root { --blue:#1f3f7a; --accent:#c0392b; --bg:#f6f7fb; --muted:#6b7280; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; background:var(--bg); color:#111;
+         min-height:100vh; display:flex; flex-direction:column; align-items:center; }
+  header { width:100%; background:var(--blue); color:#fff; padding:12px 24px; font-size:20px; font-weight:600;
+           display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+  .courses { display:flex; gap:6px; }
+  .courses button { font-size:16px; padding:6px 14px; background:transparent; color:#fff; border:1px solid rgba(255,255,255,.6); }
+  .courses button.on { background:#fff; color:var(--blue); font-weight:700; }
+  .courses button small { font-weight:400; opacity:.75; margin-left:6px; font-size:12px; }
+  main { width:min(960px, 94vw); padding:24px 0 40px; display:flex; flex-direction:column; gap:20px; }
+  .card { background:#fff; border-radius:14px; box-shadow:0 2px 10px rgba(0,0,0,.07); padding:22px 26px; }
+  .setup { display:flex; flex-wrap:wrap; gap:12px; align-items:center; font-size:18px; }
+  input[type=number] { width:90px; font-size:20px; padding:6px 10px; border:1px solid #ccc; border-radius:8px; }
+  button { font-size:18px; padding:9px 18px; border-radius:9px; border:1px solid var(--blue); background:#fff;
+           color:var(--blue); cursor:pointer; }
+  button.primary { background:var(--blue); color:#fff; }
+  button:disabled { opacity:.4; cursor:default; }
+  .stage { text-align:center; padding:30px 20px 34px; }
+  .label { font-size:22px; color:var(--muted); min-height:30px; }
+  .big { font-size:min(34vw, 220px); font-weight:800; color:var(--blue); line-height:1.05; min-height:1.05em;
+         font-variant-numeric: tabular-nums; }
+  .big.rolling { color:#9aa6bf; }
+  .big.done { font-size:56px; color:var(--accent); padding:40px 0; }
+  #next { font-size:26px; padding:14px 48px; margin-top:10px; }
+  .status { font-size:17px; color:var(--muted); margin-top:14px; }
+  h2 { margin:0 0 12px; font-size:18px; color:var(--blue); }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { min-width:52px; text-align:center; padding:6px 10px; border-radius:8px; font-size:18px;
+          font-variant-numeric: tabular-nums; }
+  .chip.drawn { background:var(--blue); color:#fff; }
+  .chip.drawn small { opacity:.7; font-size:12px; margin-right:4px; }
+  .chip.left { background:#eef1f7; color:#334; }
+  .tools { display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end; }
+  .tools button { font-size:14px; padding:6px 12px; }
+  .hint { font-size:13px; color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <span>Presentation order: random draw without replacement</span>
+  <span class="courses" id="courses"></span>
+</header>
+<main>
+  <div class="card setup" id="setup">
+    <label for="n">Number of groups:</label>
+    <input type="number" id="n" min="1" max="999" value="10">
+    <button class="primary" id="start">Start a new draw</button>
+    <span class="hint" id="setupHint"></span>
+  </div>
+
+  <div class="card stage">
+    <div class="label" id="label">Press <b>Next</b> (or the space bar) to draw a group</div>
+    <div class="big" id="big">&ndash;</div>
+    <button class="primary" id="next" disabled>Next</button>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="card">
+    <h2>Order so far</h2>
+    <div class="chips" id="drawnList"></div>
+  </div>
+
+  <div class="card">
+    <h2>Still to present</h2>
+    <div class="chips" id="leftList"></div>
+  </div>
+
+  <div class="tools">
+    <span class="hint">Saved automatically in this browser: close the page and reopen it to continue.</span>
+    <button id="undo">Undo last draw</button>
+    <button id="reset">Reset</button>
+  </div>
+</main>
+
+<script>
+// Three courses, each with its own saved draw.
+const COURSES = ["GBA 436", "GBA 523", "GBA 472"];
+const PREFIX = "presentationOrder.v1.";
+const keyFor = c => PREFIX + c;
+let course = localStorage.getItem("presentationOrder.course");
+if (!COURSES.includes(course)) course = COURSES[0];
+let KEY = keyFor(course);
+let state = load();   // {n, drawn: [numbers in order]}
+
+function load(key = KEY) {
+  try { const s = JSON.parse(localStorage.getItem(key)); if (s && s.n && Array.isArray(s.drawn)) return s; }
+  catch (e) {}
+  return null;
+}
+function save() { state ? localStorage.setItem(KEY, JSON.stringify(state)) : localStorage.removeItem(KEY); }
+function switchCourse(c) {
+  if (rolling || c === course) return;
+  course = c; KEY = keyFor(c); localStorage.setItem("presentationOrder.course", c);
+  state = load(); render();
+}
+function renderCourses() {
+  $("courses").innerHTML = COURSES.map(c => {
+    const s = load(keyFor(c));
+    const tag = s ? `${s.drawn.length}/${s.n}` : "new";
+    return `<button class="${c === course ? "on" : ""}" data-c="${c}">${c}<small>${tag}</small></button>`;
+  }).join("");
+  $("courses").querySelectorAll("button").forEach(b => b.onclick = () => switchCourse(b.dataset.c));
+  document.title = `Presentation order: ${course}`;
+}
+function remaining() {
+  if (!state) return [];
+  const used = new Set(state.drawn), out = [];
+  for (let i = 1; i <= state.n; i++) if (!used.has(i)) out.push(i);
+  return out;
+}
+function randInt(k) {           // uniform integer in [0, k)
+  const a = new Uint32Array(1), lim = Math.floor(2**32 / k) * k;
+  do { crypto.getRandomValues(a); } while (a[0] >= lim);
+  return a[0] % k;
+}
+
+const $ = id => document.getElementById(id);
+let rolling = false;
+
+function render(showLast = true) {
+  renderCourses();
+  const left = remaining();
+  $("next").disabled = !state || left.length === 0 || rolling;
+  $("undo").disabled = !state || state.drawn.length === 0 || rolling;
+  $("reset").disabled = !state || rolling;
+  $("setupHint").textContent = state ? `${course}: ${state.n} groups` : `${course}: no draw yet`;
+  if (state) $("n").value = state.n;
+
+  const big = $("big");
+  big.className = "big";
+  if (!state) {
+    big.innerHTML = "&ndash;";
+    $("label").innerHTML = "Enter the number of groups and press <b>Start a new draw</b>";
+    $("status").textContent = "";
+  } else if (left.length === 0) {
+    big.className = "big done";
+    big.textContent = "All groups have been drawn";
+    $("label").textContent = "";
+    $("status").textContent = `${state.n} of ${state.n} drawn`;
+  } else {
+    const k = state.drawn.length;
+    if (showLast && k > 0) {
+      big.textContent = state.drawn[k - 1];
+      $("label").innerHTML = `Presenter #${k}: Group`;
+    } else {
+      big.innerHTML = "&ndash;";
+      $("label").innerHTML = "Press <b>Next</b> (or the space bar) to draw a group";
+    }
+    $("status").textContent = `${k} of ${state.n} drawn, ${left.length} left`;
+  }
+
+  $("drawnList").innerHTML = state && state.drawn.length
+    ? state.drawn.map((g, i) => `<span class="chip drawn"><small>${i + 1}.</small>Group ${g}</span>`).join("")
+    : '<span class="hint">None yet</span>';
+  $("leftList").innerHTML = left.length
+    ? left.map(g => `<span class="chip left">${g}</span>`).join("")
+    : '<span class="hint">None</span>';
+}
+
+function next() {
+  const left = remaining();
+  if (!state || !left.length || rolling) return;
+  const pick = left[randInt(left.length)];
+  state.drawn.push(pick); save();          // commit before the animation, so a refresh cannot lose it
+  rolling = true; render(false);
+  const big = $("big"); big.className = "big rolling";
+  $("label").textContent = "Drawing…";
+  let t = 0; const steps = 14;
+  const tick = () => {
+    if (t < steps && left.length > 1) {
+      big.textContent = left[Math.floor(Math.random() * left.length)];
+      t++; setTimeout(tick, 30 + t * 6);
+    } else { rolling = false; render(true); }
+  };
+  tick();
+}
+
+$("start").onclick = () => {
+  const n = parseInt($("n").value, 10);
+  if (!(n >= 1 && n <= 999)) { alert("Enter a whole number between 1 and 999."); return; }
+  if (state && state.drawn.length && !confirm("This erases the current draw (" + state.drawn.length +
+      " groups already drawn) and starts over. Continue?")) return;
+  state = { n, drawn: [] }; save(); render();
+};
+$("next").onclick = next;
+$("undo").onclick = () => {
+  if (!state || !state.drawn.length) return;
+  const g = state.drawn[state.drawn.length - 1];
+  if (!confirm(`Put Group ${g} back into the pool?`)) return;
+  state.drawn.pop(); save(); render();
+};
+$("reset").onclick = () => {
+  if (state && confirm("Erase the saved draw and start over?")) { state = null; save(); render(); }
+};
+document.addEventListener("keydown", e => {
+  if ((e.code === "Space" || e.code === "Enter" || e.code === "ArrowRight") && e.target.tagName !== "INPUT") {
+    e.preventDefault(); next();
+  }
+});
+window.addEventListener("storage", e => { if (e.key && e.key.startsWith(PREFIX)) { state = load(); render(); } });
+render();
+</script>
+</body>
+</html>
